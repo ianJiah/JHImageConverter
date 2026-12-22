@@ -66,6 +66,7 @@ set(PROJECT_HEADERS
     include/controllers/ConverterController.hpp
     include/controllers/SettingsStore.hpp
     include/providers/ThumbnailProvider.hpp
+    include/utils/AndroidStorage.hpp
     include/utils/AtomicFile.hpp
     include/utils/CpuInfo.hpp
     include/utils/FormatUtils.hpp
@@ -91,6 +92,7 @@ set(PROJECT_SOURCES
     src/controllers/ConverterController.cpp
     src/controllers/SettingsStore.cpp
     src/providers/ThumbnailProvider.cpp
+    src/utils/AndroidStorage.cpp
     src/utils/AtomicFile.cpp
     src/utils/CpuInfo.cpp
     src/utils/FormatUtils.cpp
@@ -132,6 +134,7 @@ list(APPEND PROJECT_SOURCES ${CODEC_OPTIONAL_SOURCES})
 # QML 文件列表
 set(PROJECT_QML_FILES
     qml/Main.qml
+    qml/MobileMain.qml
     qml/theme/Theme.qml
     qml/components/TitleBar.qml
     qml/components/DropZone.qml
@@ -141,6 +144,8 @@ set(PROJECT_QML_FILES
     qml/components/StyledSlider.qml
     qml/components/StyledSwitch.qml
     qml/components/StyledComboBox.qml
+    qml/mobile/MobileTaskItem.qml
+    qml/mobile/MobileOutputBar.qml
     qml/panels/LeftTaskPanel.qml
     qml/panels/RightSettingsPanel.qml
     qml/sections/FormatGrid.qml
@@ -174,6 +179,19 @@ if(WIN32)
     set_target_properties(JHImageConverter PROPERTIES
         WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>
     )
+endif()
+
+# Android 打包配置：指定清单/Java 桥接目录、SDK 版本与应用名称
+if(ANDROID)
+    set_target_properties(JHImageConverter PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+        QT_ANDROID_MIN_SDK_VERSION 26
+        QT_ANDROID_TARGET_SDK_VERSION 35
+        QT_ANDROID_PACKAGE_NAME "com.jhstudio.imageconverter"
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE 3
+    )
+    message(STATUS "已启用 Android 打包配置，ABI: ${CMAKE_ANDROID_ARCH_ABI}")
 endif()
 
 # 头文件包含路径
@@ -237,13 +255,15 @@ if(WIN32)
 endif()
 
 # 可选单元测试目标：验证 M2 异步引擎（协程、线程池、动态槽位、IO 原子写入、内存背压）
-if(JH_BUILD_TESTS)
+# Android 交叉编译模式下默认不构建桌面 CLI 单元测试
+if(JH_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
     add_executable(test_async_engine
         tests/test_async_engine.cpp
         src/async/ThreadPool.cpp
         src/async/IoPool.cpp
         src/async/MemoryBudget.cpp
+        src/utils/AndroidStorage.cpp
         src/utils/CpuInfo.cpp
         src/utils/AtomicFile.cpp
     )
@@ -270,6 +290,7 @@ if(JH_BUILD_TESTS)
         src/pipeline/ConvertPipeline.cpp
         src/pipeline/ImageResizer.cpp
         src/pipeline/MetadataService.cpp
+        src/utils/AndroidStorage.cpp
         src/utils/AtomicFile.cpp
         src/utils/CpuInfo.cpp
         src/utils/FormatUtils.cpp
@@ -299,6 +320,7 @@ if(JH_BUILD_TESTS)
         src/pipeline/ConvertPipeline.cpp
         src/pipeline/ImageResizer.cpp
         src/pipeline/MetadataService.cpp
+        src/utils/AndroidStorage.cpp
         src/utils/AtomicFile.cpp
         src/utils/CpuInfo.cpp
         src/utils/FormatUtils.cpp

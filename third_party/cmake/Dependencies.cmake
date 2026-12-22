@@ -1,16 +1,31 @@
-# 第三方依赖自动探测与链接配置（M3 + M4）
+# 第三方依赖自动探测与链接配置（支持 Windows MinGW 与 Android NDK 双平台）
 # 全部路径优先指向 D 盘与项目内 F 盘 third_party/prebuilt/，避免占用 C 盘
 
-set(LIBJPEG_TURBO_ROOT "D:/libjpeg-turbo-gcc64" CACHE PATH "libjpeg-turbo 安装根目录")
-set(JH_PREBUILT_PREFIX "${CMAKE_SOURCE_DIR}/third_party/prebuilt/mingw64" CACHE PATH "F 盘预编译静态库前缀")
+if(ANDROID)
+    if(NOT CMAKE_ANDROID_ARCH_ABI)
+        set(CMAKE_ANDROID_ARCH_ABI "arm64-v8a")
+    endif()
+    set(JH_PREBUILT_PREFIX "${CMAKE_SOURCE_DIR}/third_party/prebuilt/android-${CMAKE_ANDROID_ARCH_ABI}" CACHE PATH "Android 预编译静态库前缀")
+    set(LIBJPEG_TURBO_ROOT "${JH_PREBUILT_PREFIX}" CACHE PATH "Android libjpeg-turbo 安装根目录")
+    message(STATUS "Android 依赖探测目录: ${JH_PREBUILT_PREFIX}")
+else()
+    set(LIBJPEG_TURBO_ROOT "D:/libjpeg-turbo-gcc64" CACHE PATH "libjpeg-turbo 安装根目录")
+    set(JH_PREBUILT_PREFIX "${CMAKE_SOURCE_DIR}/third_party/prebuilt/mingw64" CACHE PATH "F 盘预编译静态库前缀")
+endif()
 
-# 1. 探测 libjpeg-turbo（使用静态目标 libjpeg-turbo::turbojpeg-static）
+# 1. 探测 libjpeg-turbo（优先使用 CMake 静态目标，其次回退到直接探测 libturbojpeg.a）
 if(EXISTS "${LIBJPEG_TURBO_ROOT}/lib/cmake/libjpeg-turbo/libjpeg-turboConfig.cmake")
     set(libjpeg-turbo_DIR "${LIBJPEG_TURBO_ROOT}/lib/cmake/libjpeg-turbo")
     find_package(libjpeg-turbo CONFIG QUIET)
     if(TARGET libjpeg-turbo::turbojpeg-static)
         set(JH_ENABLE_JPEG ON CACHE BOOL "启用 libjpeg-turbo 编解码器" FORCE)
         message(STATUS "已接入 libjpeg-turbo（静态）: ${LIBJPEG_TURBO_ROOT}")
+    endif()
+elseif(EXISTS "${JH_PREBUILT_PREFIX}/include/turbojpeg.h")
+    find_library(JH_TURBOJPEG_LIB NAMES turbojpeg libturbojpeg PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+    if(JH_TURBOJPEG_LIB)
+        set(JH_ENABLE_JPEG ON CACHE BOOL "启用 libjpeg-turbo 编解码器" FORCE)
+        message(STATUS "已接入 libjpeg-turbo（直接静态库）: ${JH_TURBOJPEG_LIB}")
     endif()
 else()
     message(STATUS "未在 ${LIBJPEG_TURBO_ROOT} 找到 libjpeg-turbo，跳过 JPEG 编解码器")
@@ -109,9 +124,15 @@ endif()
 
 # 封装辅助函数：将已启用的编解码器与图像处理库绑定到目标
 function(jh_link_codec_dependencies target_name)
-    if(JH_ENABLE_JPEG AND TARGET libjpeg-turbo::turbojpeg-static)
-        target_link_libraries(${target_name} PRIVATE libjpeg-turbo::turbojpeg-static)
-        target_compile_definitions(${target_name} PRIVATE JH_ENABLE_JPEG=1)
+    if(JH_ENABLE_JPEG)
+        if(TARGET libjpeg-turbo::turbojpeg-static)
+            target_link_libraries(${target_name} PRIVATE libjpeg-turbo::turbojpeg-static)
+            target_compile_definitions(${target_name} PRIVATE JH_ENABLE_JPEG=1)
+        elseif(JH_TURBOJPEG_LIB)
+            target_include_directories(${target_name} PRIVATE "${JH_PREBUILT_PREFIX}/include")
+            target_link_libraries(${target_name} PRIVATE "${JH_TURBOJPEG_LIB}")
+            target_compile_definitions(${target_name} PRIVATE JH_ENABLE_JPEG=1)
+        endif()
     endif()
 
     if(JH_ENABLE_PNG AND JH_PNG_LIB AND JH_ZLIB_LIB)
@@ -162,6 +183,10 @@ function(jh_link_codec_dependencies target_name)
             target_link_libraries(${target_name} PRIVATE ws2_32 psapi)
         endif()
         target_compile_definitions(${target_name} PRIVATE JH_ENABLE_EXIV2=1)
+    endif()
+
+    if(ANDROID)
+        target_link_libraries(${target_name} PRIVATE log android)
     endif()
 
     if(JH_ENABLE_AVIF AND JH_AVIF_LIB AND JH_AOM_LIB)
