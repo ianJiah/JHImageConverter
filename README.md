@@ -39,6 +39,18 @@ cmake --build build/debug -j
 ctest --test-dir build/debug --output-on-failure
 ```
 
+## Release 构建与 Windows 便携打包
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File third_party\package_release.ps1 -Version 0.1.0
+```
+
+可通过 `-QtDir`、`-MinGwBin`、`-CMakeBin`、`-LibJpegTurboRoot` 参数或对应环境变量指定自定义路径，产物输出至 `build/dist/JHImageConverter-v0.1.0-win64.zip`。
+
+## 许可证说明
+
+第三方开源组件许可证文本见 [third_party/licenses/THIRD_PARTY_NOTICES.md](third_party/licenses/THIRD_PARTY_NOTICES.md)。
+
 ## 文档
 
 - 详细设计文档：[docs/图片转换器详细设计文档.md](docs/图片转换器详细设计文档.md)
