@@ -53,7 +53,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
 
                     Text {
-                        text: "JH图片转换器"
+                        text: "JHImageConverter"
                         font.family: Theme.fontFamily
                         font.pixelSize: 15
                         font.weight: Font.DemiBold
@@ -62,15 +62,16 @@ ApplicationWindow {
                     }
 
                     Text {
-                        text: "v" + converterController.appVersion + " · " + conversionSettings.targetFormatName
+                        text: "v" + converterController.appVersion + " · 输出 " + conversionSettings.targetFormatName
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         color: Theme.textMuted
                     }
                 }
 
-                // 精简 / 专业模式快速切换胶囊
+                // 精简 / 专业模式快速切换胶囊（仅在「转换设置」标签页显示，保持任务页简洁）
                 SegmentedToggle {
+                    visible: mobileWindow.currentTab === 1
                     Layout.preferredWidth: 116
                     implicitHeight: 32
                     options: ["精简", "专业"]
@@ -138,7 +139,25 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
                         lineHeight: 1.4
-                        text: "支持 JPG / PNG / WebP / AVIF / HEIC / JXL / TIFF / BMP\n批量选择后一键转存至相册"
+                        text: {
+                            var defs = [
+                                { code: 1, name: "JPG" },
+                                { code: 2, name: "PNG" },
+                                { code: 3, name: "WebP" },
+                                { code: 4, name: "AVIF" },
+                                { code: 5, name: "HEIC" },
+                                { code: 6, name: "JXL" },
+                                { code: 7, name: "TIFF" },
+                                { code: 8, name: "BMP" }
+                            ]
+                            var names = []
+                            for (var i = 0; i < defs.length; ++i) {
+                                if (converterController.isFormatSupported(defs[i].code)) {
+                                    names.push(defs[i].name)
+                                }
+                            }
+                            return "支持 " + names.join(" / ") + "\n批量选择后一键转存至相册"
+                        }
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontBody
                         color: Theme.textMuted
@@ -233,7 +252,7 @@ ApplicationWindow {
             // 标签 1：转换设置页（复用核心 sections/ 组件）
             Flickable {
                 contentWidth: width
-                contentHeight: settingsCol.implicitHeight + 32
+                contentHeight: settingsCol.implicitHeight + 40
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
@@ -465,6 +484,7 @@ ApplicationWindow {
         // 常驻底部转换操作栏
         MobileOutputBar {
             Layout.fillWidth: true
+            showQuickFormatBar: mobileWindow.currentTab === 0
         }
 
         // 底部导航切换栏（任务 / 设置）

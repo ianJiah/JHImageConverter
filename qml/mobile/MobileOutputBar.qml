@@ -2,9 +2,33 @@ import QtQuick
 import QtQuick.Layouts
 import ImageConverter
 
-// 移动端底部固定操作栏：展示整体转换进度、体积节省汇总与大尺寸「开始转换 / 停止」主按钮
+// 移动端底部固定操作栏：快捷输出格式切换胶囊、整体进度条、体积汇总与全宽主按钮
 Rectangle {
     id: root
+
+    // 是否显示底部快捷格式栏（通常仅在「任务」页开启，避免与设置页格式网格重复）
+    property bool showQuickFormatBar: true
+
+    // 构建当前版本已接入编码器的快捷格式列表
+    readonly property var supportedFormats: {
+        var defs = [
+            { code: 1, name: "JPG" },
+            { code: 2, name: "PNG" },
+            { code: 3, name: "WebP" },
+            { code: 4, name: "AVIF" },
+            { code: 5, name: "HEIC" },
+            { code: 6, name: "JXL" },
+            { code: 7, name: "TIFF" },
+            { code: 8, name: "BMP" }
+        ]
+        var list = []
+        for (var i = 0; i < defs.length; ++i) {
+            if (converterController.isFormatSupported(defs[i].code)) {
+                list.push(defs[i])
+            }
+        }
+        return list
+    }
 
     implicitHeight: column.implicitHeight + 20
     color: Theme.bgCard
@@ -28,6 +52,76 @@ Rectangle {
         anchors.rightMargin: 16
         anchors.topMargin: 10
         spacing: 8
+
+        // 快捷输出格式选择栏（非运行态常驻显示，无需切换设置页即可一键改格式）
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            visible: root.showQuickFormatBar && !converterController.isRunning && root.supportedFormats.length > 0
+
+            Text {
+                text: "格式"
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                color: Theme.textSecondary
+            }
+
+            Flickable {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
+                contentWidth: formatChipsRow.implicitWidth
+                contentHeight: 32
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.HorizontalFlick
+
+                Row {
+                    id: formatChipsRow
+                    spacing: 6
+                    height: 32
+
+                    Repeater {
+                        model: root.supportedFormats
+
+                        Rectangle {
+                            required property var modelData
+                            readonly property bool isSelected: conversionSettings.targetFormat === modelData.code
+
+                            width: Math.max(52, chipText.implicitWidth + 20)
+                            height: 30
+                            anchors.verticalCenter: parent.verticalCenter
+                            radius: 15
+                            color: isSelected ? Theme.primary : Theme.bgWindow
+                            border.width: 1
+                            border.color: isSelected ? Theme.primary : Theme.borderSubtle
+
+                            Behavior on color {
+                                ColorAnimation { duration: 120 }
+                            }
+                            Behavior on border.color {
+                                ColorAnimation { duration: 120 }
+                            }
+
+                            Text {
+                                id: chipText
+                                anchors.centerIn: parent
+                                text: modelData.name
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                                font.weight: isSelected ? Font.DemiBold : Font.Medium
+                                color: isSelected ? Theme.textOnPrimary : Theme.textMain
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: conversionSettings.targetFormat = modelData.code
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // 批量转换整体进度条
         ColumnLayout {
@@ -128,7 +222,7 @@ Rectangle {
                 : (converterController.isRunning
                     ? "停止转换"
                     : (taskModel.pendingCount > 0
-                        ? "开始转换（" + taskModel.pendingCount + " 张 -> " + conversionSettings.targetFormatName + "）"
+                        ? "开始转换（" + taskModel.pendingCount + " 张 → " + conversionSettings.targetFormatName + "）"
                         : "开始转换"))
             enabled: !converterController.isCancelling && (taskModel.count > 0 || converterController.isRunning)
             onClicked: {

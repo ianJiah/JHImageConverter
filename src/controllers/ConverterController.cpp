@@ -73,7 +73,11 @@ ConverterController::ConverterController(
     , m_memoryBudget(0, &m_computePool)
     , m_pipeline(m_computePool, m_ioPool, m_memoryBudget, m_codecRegistry)
     , m_lifecycle(std::make_shared<LifecycleState>())
+#ifdef Q_OS_ANDROID
+    , m_statusMessage(QStringLiteral("就绪 — 点击选择图片开始转换"))
+#else
     , m_statusMessage(QStringLiteral("就绪 — 拖入图片或文件夹开始"))
+#endif
 {
 }
 
