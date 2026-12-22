@@ -36,3 +36,9 @@ qrc_*.cpp
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# 第三方源码与预编译缓存（通过脚本拉取，不提交至主仓库）
+third_party/deps/*
+!third_party/deps/.gitkeep
+third_party/prebuilt/*
+!third_party/prebuilt/.gitkeep
