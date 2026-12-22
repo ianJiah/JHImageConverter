@@ -56,8 +56,11 @@ set(PROJECT_HEADERS
     include/codec/ICodec.hpp
     include/codec/CodecRegistry.hpp
     include/codec/BmpCodec.hpp
+    include/pipeline/ColorManager.hpp
     include/pipeline/ConvertPipeline.hpp
     include/pipeline/FileScanner.hpp
+    include/pipeline/ImageResizer.hpp
+    include/pipeline/MetadataService.hpp
     include/models/TaskListModel.hpp
     include/models/ConversionSettings.hpp
     include/controllers/ConverterController.hpp
@@ -77,8 +80,11 @@ set(PROJECT_SOURCES
     src/async/MemoryBudget.cpp
     src/codec/CodecRegistry.cpp
     src/codec/BmpCodec.cpp
+    src/pipeline/ColorManager.cpp
     src/pipeline/ConvertPipeline.cpp
     src/pipeline/FileScanner.cpp
+    src/pipeline/ImageResizer.cpp
+    src/pipeline/MetadataService.cpp
     src/models/TaskListModel.cpp
     src/models/ConversionSettings.cpp
     src/controllers/ConverterController.cpp
@@ -102,6 +108,10 @@ endif()
 if(JH_ENABLE_WEBP)
     list(APPEND PROJECT_HEADERS include/codec/WebpCodec.hpp)
     list(APPEND CODEC_OPTIONAL_SOURCES src/codec/WebpCodec.cpp)
+endif()
+if(JH_ENABLE_TIFF)
+    list(APPEND PROJECT_HEADERS include/codec/TiffCodec.hpp)
+    list(APPEND CODEC_OPTIONAL_SOURCES src/codec/TiffCodec.cpp)
 endif()
 list(APPEND PROJECT_SOURCES ${CODEC_OPTIONAL_SOURCES})
 
@@ -235,7 +245,10 @@ if(JH_BUILD_TESTS)
         src/codec/CodecRegistry.cpp
         src/codec/BmpCodec.cpp
         ${CODEC_OPTIONAL_SOURCES}
+        src/pipeline/ColorManager.cpp
         src/pipeline/ConvertPipeline.cpp
+        src/pipeline/ImageResizer.cpp
+        src/pipeline/MetadataService.cpp
         src/utils/AtomicFile.cpp
         src/utils/CpuInfo.cpp
         src/utils/FormatUtils.cpp
@@ -250,4 +263,33 @@ if(JH_BUILD_TESTS)
         target_compile_options(test_codecs PRIVATE -Wall -Wextra -Wpedantic -finput-charset=UTF-8 -fexec-charset=UTF-8)
     endif()
     add_test(NAME CodecPipelineTests COMMAND test_codecs)
+
+    # M4 高级处理与新格式测试（lcms2 色彩管理、Lanczos3 重采样、Exiv2 元数据与 TIFF 编解码）
+    add_executable(test_m4_pipeline
+        tests/test_m4_pipeline.cpp
+        src/core/ImageBuffer.cpp
+        src/async/ThreadPool.cpp
+        src/async/IoPool.cpp
+        src/async/MemoryBudget.cpp
+        src/codec/CodecRegistry.cpp
+        src/codec/BmpCodec.cpp
+        ${CODEC_OPTIONAL_SOURCES}
+        src/pipeline/ColorManager.cpp
+        src/pipeline/ConvertPipeline.cpp
+        src/pipeline/ImageResizer.cpp
+        src/pipeline/MetadataService.cpp
+        src/utils/AtomicFile.cpp
+        src/utils/CpuInfo.cpp
+        src/utils/FormatUtils.cpp
+        src/utils/MagicSniffer.cpp
+    )
+    target_include_directories(test_m4_pipeline PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(test_m4_pipeline PRIVATE Qt6::Core)
+    jh_link_codec_dependencies(test_m4_pipeline)
+    if(MSVC)
+        target_compile_options(test_m4_pipeline PRIVATE /utf-8 /W4 /permissive-)
+    else()
+        target_compile_options(test_m4_pipeline PRIVATE -Wall -Wextra -Wpedantic -finput-charset=UTF-8 -fexec-charset=UTF-8)
+    endif()
+    add_test(NAME M4AdvancedPipelineTests COMMAND test_m4_pipeline)
 endif()

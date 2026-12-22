@@ -1,5 +1,8 @@
 #include "pipeline/ConvertPipeline.hpp"
 
+#include "pipeline/ColorManager.hpp"
+#include "pipeline/ImageResizer.hpp"
+#include "pipeline/MetadataService.hpp"
 #include "utils/AtomicFile.hpp"
 #include "utils/FormatUtils.hpp"
 
@@ -157,12 +160,36 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 释放原始压缩输入缓冲以提前减轻内存压力
-    encodedInput.clear();
-    encodedInput.squeeze();
+    // 若无需迁移 EXIF/XMP 元数据，提前释放原始压缩输入缓冲以减轻内存压力
+    const bool needSourceMetadata = (config.keepExif || config.keepXmp) && MetadataService::isExiv2Enabled();
+    if(!needSourceMetadata)
+    {
+        encodedInput.clear();
+        encodedInput.squeeze();
+    }
 
     ImageBuffer imageBuffer = std::move(decodeResult.value());
-    report(TaskStatus::Processing, 65);
+    report(TaskStatus::Processing, 50);
+
+    // 色彩管理：执行 ICC 色彩空间转换、渲染意图与黑点补偿（BPC）
+    auto colorResult = ColorManager::transform(std::move(imageBuffer), config);
+    if(!colorResult)
+    {
+        report(TaskStatus::Failed, 0, 0, colorResult.error().message);
+        co_return;
+    }
+    imageBuffer = std::move(colorResult.value());
+    report(TaskStatus::Processing, 60);
+
+    // 尺寸与重采样：按配置执行 Lanczos3 / Bicubic / Bilinear / Nearest 缩放
+    auto resizeResult = ImageResizer::resize(std::move(imageBuffer), config);
+    if(!resizeResult)
+    {
+        report(TaskStatus::Failed, 0, 0, resizeResult.error().message);
+        co_return;
+    }
+    imageBuffer = std::move(resizeResult.value());
+    report(TaskStatus::Processing, 70);
 
     if(stopToken.stop_requested())
     {
@@ -170,7 +197,7 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 编码为目标格式字节流（M4 将在此处插入色彩变换与 Lanczos3 重采样）
+    // 编码为目标格式字节流
     auto encodeResult = encoder->encode(imageBuffer, config);
     if(!encodeResult)
     {
@@ -182,6 +209,18 @@ Task<void> ConvertPipeline::processTask(
     // 提前释放像素缓冲与并发槽位，让后续计算任务立即接力
     imageBuffer.reset();
     slotGuard.release();
+
+    // 元数据迁移/剥离（EXIF / GPS / XMP）
+    if(needSourceMetadata)
+    {
+        const std::span<const std::byte> metaSourceView(
+            reinterpret_cast<const std::byte*>(encodedInput.constData()),
+            static_cast<std::size_t>(encodedInput.size())
+        );
+        encodedOutput = MetadataService::apply(metaSourceView, std::move(encodedOutput), config);
+        encodedInput.clear();
+        encodedInput.squeeze();
+    }
 
     if(stopToken.stop_requested())
     {
