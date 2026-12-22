@@ -161,6 +161,16 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
+    // 提前读取 EXIF 方向信息（仅对未自动旋转像素的解码器生效，避免 TIFF/HEIC/AVIF/JXL 二次旋转）
+    const ImageFormat decodedFormat = decoder->format();
+    const bool decoderNeedsOrientation =
+        (decodedFormat == ImageFormat::Jpeg ||
+         decodedFormat == ImageFormat::Png ||
+         decodedFormat == ImageFormat::WebP);
+    const int exifOrientation = decoderNeedsOrientation
+        ? MetadataService::readOrientation(inputView)
+        : 1;
+
     // 若无需迁移 EXIF/XMP 元数据，提前释放原始压缩输入缓冲以减轻内存压力
     const bool needSourceMetadata = (config.keepExif || config.keepXmp) && MetadataService::isExiv2Enabled();
     if(!needSourceMetadata)
@@ -170,6 +180,18 @@ Task<void> ConvertPipeline::processTask(
     }
 
     ImageBuffer imageBuffer = std::move(decodeResult.value());
+
+    // 执行 EXIF 方向像素规范化，保证竖拍照片与查看器显示一致
+    if(exifOrientation > 1)
+    {
+        auto orientedResult = ImageBuffer::applyExifOrientation(std::move(imageBuffer), exifOrientation);
+        if(!orientedResult)
+        {
+            report(TaskStatus::Failed, 0, 0, orientedResult.error().message);
+            co_return;
+        }
+        imageBuffer = std::move(orientedResult.value());
+    }
     report(TaskStatus::Processing, 50);
 
     // 色彩管理：执行 ICC 色彩空间转换、渲染意图与黑点补偿（BPC）
@@ -181,6 +203,23 @@ Task<void> ConvertPipeline::processTask(
     }
     imageBuffer = std::move(colorResult.value());
     report(TaskStatus::Processing, 60);
+
+    // 位深兼容兜底：当目标编码器不支持高位深或需经过当前 8-bit 重采样器时，安全降采样为 8-bit
+    const QSize targetSize = ImageResizer::calculateTargetSize(imageBuffer.width(), imageBuffer.height(), config);
+    const bool willResize = (targetSize.width() != imageBuffer.width() || targetSize.height() != imageBuffer.height());
+    const bool is16Bit = (imageBuffer.pixelFormat() == PixelFormat::Gray16 ||
+                          imageBuffer.pixelFormat() == PixelFormat::Rgb16 ||
+                          imageBuffer.pixelFormat() == PixelFormat::Rgba16);
+    if(is16Bit && (!encoder->capabilities().supportsHighBitDepth || willResize))
+    {
+        auto downResult = ImageBuffer::to8Bit(std::move(imageBuffer));
+        if(!downResult)
+        {
+            report(TaskStatus::Failed, 0, 0, downResult.error().message);
+            co_return;
+        }
+        imageBuffer = std::move(downResult.value());
+    }
 
     // 尺寸与重采样：按配置执行 Lanczos3 / Bicubic / Bilinear / Nearest 缩放
     auto resizeResult = ImageResizer::resize(std::move(imageBuffer), config);

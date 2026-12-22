@@ -22,6 +22,9 @@ public:
         const ConversionConfig& config
     );
 
+    // 读取源图像字节流中的 EXIF Orientation 标签（1~8）；缺失、不支持或读取失败时返回 1
+    static int readOrientation(std::span<const std::byte> sourceBytes) noexcept;
+
     // 判断当前构建是否已启用 Exiv2 支持
     static bool isExiv2Enabled() noexcept;
 };

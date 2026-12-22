@@ -9,6 +9,47 @@
 namespace jh
 {
 
+// 读取源图像字节流中的 EXIF Orientation 标签（1~8）；缺失、不支持或读取失败时返回 1
+int MetadataService::readOrientation(std::span<const std::byte> sourceBytes) noexcept
+{
+#ifndef JH_ENABLE_EXIV2
+    (void)sourceBytes;
+    return 1;
+#else
+    if(sourceBytes.empty())
+    {
+        return 1;
+    }
+
+    try
+    {
+        auto srcImage = Exiv2::ImageFactory::open(
+            reinterpret_cast<const Exiv2::byte*>(sourceBytes.data()),
+            sourceBytes.size()
+        );
+        if(!srcImage || !srcImage->good())
+        {
+            return 1;
+        }
+
+        srcImage->readMetadata();
+        const Exiv2::ExifData& exifData = srcImage->exifData();
+        const auto it = exifData.findKey(Exiv2::ExifKey("Exif.Image.Orientation"));
+        if(it == exifData.end())
+        {
+            return 1;
+        }
+
+        const int value = static_cast<int>(it->toInt64());
+        return (value >= 1 && value <= 8) ? value : 1;
+    }
+    catch(...)
+    {
+        return 1;
+    }
+#endif
+}
+
 // 判断当前构建是否已启用 Exiv2 支持
 bool MetadataService::isExiv2Enabled() noexcept
 {
