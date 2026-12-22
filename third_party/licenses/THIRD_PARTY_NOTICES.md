@@ -13,5 +13,11 @@ JHImageConverter 在构建与二进制分发中静态或动态使用了以下第
 | `Little CMS 2 (lcms2)` | lcms2.16 | MIT | `lcms2-LICENSE.txt` |
 | `expat` | R_2_6_4 | MIT | `expat-COPYING.txt` |
 | `Exiv2` | v0.28.3 | GPL-2.0-or-later | `exiv2-LICENSE.txt`、`exiv2-GPL-2.0-COPYING.txt` |
+| `libaom` | v3.12.1 | BSD-2-Clause + Alliance for Open Media Patent License | `aom-LICENSE.txt`、`aom-PATENTS.txt` |
+| `libavif` | v1.2.1 | BSD-2-Clause | `libavif-LICENSE.txt` |
+| `libde265` | v1.0.15 | LGPL-3.0-or-later | `libde265-LGPL-3.0-COPYING.txt` |
+| `x265` | 4.0 | GPL-2.0-or-later | `x265-GPL-2.0-COPYING.txt` |
+| `libheif` | v1.19.7 | LGPL-3.0-or-later | `libheif-LGPL-3.0-COPYING.txt` |
+| `libjxl`（含 `highway` / `brotli` / `skcms`） | v0.11.1 | BSD-3-Clause | `libjxl-LICENSE.txt`、`libjxl-PATENTS.txt` |
 
-> 说明：由于当前构建静态链接了 `Exiv2`（GPL-2.0-or-later），对外分发二进制安装包时须遵守 GPL-2.0-or-later 的相关条款；主项目仓库根目录独立许可证文件将在作者确认协议后补齐。
+> 说明：由于当前构建静态链接了 `Exiv2`（GPL-2.0-or-later）与 `x265`（GPL-2.0-or-later），对外分发二进制安装包时须遵守 GPL-2.0-or-later 的相关条款；主项目仓库根目录独立许可证文件将在作者确认协议后补齐。

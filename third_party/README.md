@@ -14,6 +14,12 @@
 | `Little CMS 2` | lcms2.16（F 盘源码构建） | ICC 色彩空间转换、渲染意图与 BPC |
 | `expat` | R_2_6_4（F 盘源码构建） | Exiv2 XMP XML 解析依赖 |
 | `Exiv2` | v0.28.3（F 盘源码构建） | EXIF / GPS / XMP 元数据迁移与剥离 |
+| `libaom` | v3.12.1（F 盘源码构建，NASM 汇编加速） | AV1 视频/图像底层编解码 |
+| `libavif` | v1.2.1（F 盘源码构建） | AVIF 编解码、Alpha 与 ICC 透传 |
+| `libde265` | v1.0.15（F 盘源码构建） | HEVC 静态解码器 |
+| `x265` | 4.0（F 盘源码构建，NASM 汇编加速） | HEVC 静态编码器（GPL-2.0-or-later） |
+| `libheif` | v1.19.7（F 盘源码构建，全静态无插件 DLL） | HEIC 容器编解码与 ICC 透传 |
+| `libjxl` | v0.11.1（F 盘源码构建，含 Highway/Brotli/skcms） | JPEG XL 编解码、无损、高位深与 ICC 透传 |
 
 ## 复现构建命令
 
@@ -21,12 +27,8 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File third_party\fetch_deps.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File third_party\build_deps.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File third_party\build_m4_deps.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File third_party\fetch_m6_deps.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File third_party\build_m6_deps.ps1 -Target all
 ```
 
-## 待扩展新格式（可选）
-
-以下编解码库因体积较大或依赖 `meson` / `nasm` / `perl` 等构建工具（且部分涉及 GPL 许可），已预留 `CMakeLists.txt` 开关与 `CodecRegistry` 扩展点，后续安装相应工具后可按需启用：
-
-- **AVIF**：`libavif` + `dav1d` + `SVT-AV1`（开关 `JH_ENABLE_AVIF`）
-- **HEIC**：`libheif` + `libde265` + `x265`（开关 `JH_ENABLE_HEIC`，商业闭源需注意 x265 GPL 许可）
-- **JPEG XL**：`libjxl`（开关 `JH_ENABLE_JXL`）
+> 说明：构建 `libaom` 与 `x265` 汇编加速需安装 `NASM` 与 `Ninja`（`build_m6_deps.ps1` 会自动复用 Git for Windows 自带的 `perl.exe`）。

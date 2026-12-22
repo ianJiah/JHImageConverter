@@ -65,6 +65,42 @@ else()
     message(STATUS "未在 ${JH_PREBUILT_PREFIX} 找到 Exiv2，跳过 EXIF/XMP 元数据迁移")
 endif()
 
+# 7. 探测 libavif + libaom
+find_library(JH_AVIF_LIB NAMES avif libavif PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_AOM_LIB NAMES aom libaom PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+if(JH_AVIF_LIB AND JH_AOM_LIB AND EXISTS "${JH_PREBUILT_PREFIX}/include/avif/avif.h")
+    set(JH_ENABLE_AVIF ON CACHE BOOL "启用 libavif 编解码器" FORCE)
+    message(STATUS "已接入 libavif + libaom（静态）: ${JH_AVIF_LIB}")
+else()
+    message(STATUS "未在 ${JH_PREBUILT_PREFIX} 找到 libavif/libaom，跳过 AVIF 编解码器")
+endif()
+
+# 8. 探测 libheif + libde265 + x265
+find_library(JH_HEIF_LIB NAMES heif libheif PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_DE265_LIB NAMES de265 libde265 PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_X265_LIB NAMES x265 libx265 PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+if(JH_HEIF_LIB AND JH_DE265_LIB AND JH_X265_LIB AND EXISTS "${JH_PREBUILT_PREFIX}/include/libheif/heif.h")
+    set(JH_ENABLE_HEIC ON CACHE BOOL "启用 libheif 编解码器" FORCE)
+    message(STATUS "已接入 libheif + libde265 + x265（静态）: ${JH_HEIF_LIB}")
+else()
+    message(STATUS "未在 ${JH_PREBUILT_PREFIX} 找到 libheif/libde265/x265，跳过 HEIC 编解码器")
+endif()
+
+# 9. 探测 libjxl（含 jxl_threads / jxl_cms / highway / brotli）
+find_library(JH_JXL_LIB NAMES jxl libjxl PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_JXL_THREADS_LIB NAMES jxl_threads libjxl_threads PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_JXL_CMS_LIB NAMES jxl_cms libjxl_cms PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_HWY_LIB NAMES hwy libhwy PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_BROTLI_ENC_LIB NAMES brotlienc libbrotlienc PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_BROTLI_DEC_LIB NAMES brotlidec libbrotlidec PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+find_library(JH_BROTLI_COMMON_LIB NAMES brotlicommon libbrotlicommon PATHS "${JH_PREBUILT_PREFIX}/lib" NO_DEFAULT_PATH)
+if(JH_JXL_LIB AND JH_JXL_THREADS_LIB AND JH_JXL_CMS_LIB AND JH_HWY_LIB AND JH_BROTLI_ENC_LIB AND JH_BROTLI_DEC_LIB AND JH_BROTLI_COMMON_LIB AND EXISTS "${JH_PREBUILT_PREFIX}/include/jxl/encode.h")
+    set(JH_ENABLE_JXL ON CACHE BOOL "启用 libjxl 编解码器" FORCE)
+    message(STATUS "已接入 libjxl（静态）: ${JH_JXL_LIB}")
+else()
+    message(STATUS "未在 ${JH_PREBUILT_PREFIX} 找到 libjxl 完整静态库，跳过 JXL 编解码器")
+endif()
+
 # 封装辅助函数：将已启用的编解码器与图像处理库绑定到目标
 function(jh_link_codec_dependencies target_name)
     if(JH_ENABLE_JPEG AND TARGET libjpeg-turbo::turbojpeg-static)
@@ -116,5 +152,36 @@ function(jh_link_codec_dependencies target_name)
             target_link_libraries(${target_name} PRIVATE ws2_32 psapi)
         endif()
         target_compile_definitions(${target_name} PRIVATE JH_ENABLE_EXIV2=1)
+    endif()
+
+    if(JH_ENABLE_AVIF AND JH_AVIF_LIB AND JH_AOM_LIB)
+        target_include_directories(${target_name} PRIVATE "${JH_PREBUILT_PREFIX}/include")
+        target_link_libraries(${target_name} PRIVATE "${JH_AVIF_LIB}" "${JH_AOM_LIB}")
+        target_compile_definitions(${target_name} PRIVATE JH_ENABLE_AVIF=1)
+    endif()
+
+    if(JH_ENABLE_HEIC AND JH_HEIF_LIB AND JH_DE265_LIB AND JH_X265_LIB)
+        target_include_directories(${target_name} PRIVATE "${JH_PREBUILT_PREFIX}/include")
+        target_link_libraries(${target_name} PRIVATE "${JH_HEIF_LIB}" "${JH_DE265_LIB}" "${JH_X265_LIB}")
+        target_compile_definitions(${target_name} PRIVATE JH_ENABLE_HEIC=1 LIBHEIF_STATIC_BUILD=1)
+    endif()
+
+    if(JH_ENABLE_JXL AND JH_JXL_LIB AND JH_JXL_THREADS_LIB AND JH_JXL_CMS_LIB AND JH_HWY_LIB AND JH_BROTLI_ENC_LIB AND JH_BROTLI_DEC_LIB AND JH_BROTLI_COMMON_LIB)
+        target_include_directories(${target_name} PRIVATE "${JH_PREBUILT_PREFIX}/include")
+        target_link_libraries(${target_name} PRIVATE
+            "${JH_JXL_LIB}"
+            "${JH_JXL_THREADS_LIB}"
+            "${JH_JXL_CMS_LIB}"
+            "${JH_HWY_LIB}"
+            "${JH_BROTLI_ENC_LIB}"
+            "${JH_BROTLI_DEC_LIB}"
+            "${JH_BROTLI_COMMON_LIB}"
+        )
+        target_compile_definitions(${target_name} PRIVATE
+            JH_ENABLE_JXL=1
+            JXL_STATIC_DEFINE=1
+            JXL_THREADS_STATIC_DEFINE=1
+            JXL_CMS_STATIC_DEFINE=1
+        )
     endif()
 endfunction()
