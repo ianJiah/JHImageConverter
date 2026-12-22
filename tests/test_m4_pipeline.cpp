@@ -360,6 +360,70 @@ void testBatchOneFixes(const jh::CodecRegistry& registry)
     qDebug() << "  [通过] 16-bit 降采样、EXIF 方向旋转、白底合成全部验证通过！";
 }
 
+// 测试第二批功能：保留原目录结构与 WebP ICC 读写
+void testBatchTwoFeatures(const jh::CodecRegistry& registry)
+{
+    qDebug() << "测试 6/6：保留原目录结构与 WebP ICC 读写";
+
+    // 1. 验证自定义输出目录下 preserveFolderStructure=true/false 的路径解析
+    jh::ConversionConfig pathCfg;
+    pathCfg.targetFormat = jh::ImageFormat::WebP;
+    pathCfg.outputToSourceDir = false;
+    pathCfg.outputDir = QStringLiteral("F:/out");
+    pathCfg.preserveFolderStructure = true;
+    bool skipped = false;
+    const QString nestedPath = jh::ConvertPipeline::resolveOutputPath(
+        QStringLiteral("F:/src/2025/trip/photo.jpg"),
+        pathCfg,
+        skipped,
+        QStringLiteral("2025/trip/photo.jpg")
+    );
+    JH_CHECK(!skipped, "新输出路径不应被跳过");
+    JH_CHECK(nestedPath.endsWith(QStringLiteral("/2025/trip/photo.webp")), "未正确保留子目录层级");
+
+    pathCfg.preserveFolderStructure = false;
+    const QString flatPath = jh::ConvertPipeline::resolveOutputPath(
+        QStringLiteral("F:/src/2025/trip/photo.jpg"),
+        pathCfg,
+        skipped,
+        QStringLiteral("2025/trip/photo.jpg")
+    );
+    JH_CHECK(flatPath == QStringLiteral("F:/out/photo.webp"), "关闭保留层级后应平铺到输出目录");
+
+#ifdef JH_ENABLE_WEBPMUX
+    // 2. 验证 WebP ICCP 配置文件写入与读取往返
+    const jh::ICodec* webp = registry.findByFormat(jh::ImageFormat::WebP);
+    if(webp != nullptr)
+    {
+        jh::ImageBuffer src = createSampleBuffer(32, 24, false);
+        auto iccRes = jh::ColorManager::buildTargetProfileBytes(jh::ColorSpaceTarget::DisplayP3);
+        JH_CHECK(iccRes.hasValue(), "生成 Display P3 ICC 失败");
+        src.metadata().iccProfile = std::move(iccRes.value());
+
+        jh::ConversionConfig webpCfg;
+        webpCfg.targetFormat = jh::ImageFormat::WebP;
+        webpCfg.quality = 85;
+        webpCfg.keepIcc = true;
+
+        auto encRes = webp->encode(src, webpCfg);
+        JH_CHECK(encRes.hasValue(), "带 ICC 编码 WebP 失败");
+        const QByteArray bytes = encRes.value();
+        const std::span<const std::byte> view(
+            reinterpret_cast<const std::byte*>(bytes.constData()),
+            static_cast<std::size_t>(bytes.size())
+        );
+
+        auto decRes = webp->decode(view);
+        JH_CHECK(decRes.hasValue(), "解码带 ICC 的 WebP 失败");
+        JH_CHECK(!decRes.value().metadata().iccProfile.empty(), "WebP 未能读取内嵌 ICCP 配置文件");
+    }
+#else
+    (void)registry;
+#endif
+
+    qDebug() << "  [通过] 保留原目录结构与 WebP ICC 读写验证通过！";
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -372,6 +436,7 @@ int main(int argc, char* argv[])
     testTiffCodec(registry);
     testMetadataService(registry);
     testBatchOneFixes(registry);
+    testBatchTwoFeatures(registry);
 
     qDebug() << "全部 M4 高级处理与新格式测试通过！";
     return 0;
