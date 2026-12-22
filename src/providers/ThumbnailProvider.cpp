@@ -1,11 +1,16 @@
 #include "providers/ThumbnailProvider.hpp"
 
+#include "codec/CodecRegistry.hpp"
+#include "core/ImageBuffer.hpp"
+#include "utils/AtomicFile.hpp"
+
 #include <QImageReader>
 #include <QMutexLocker>
 #include <QRunnable>
 #include <QUrl>
 
 #include <algorithm>
+#include <cstring>
 #include <memory>
 
 namespace jh
@@ -19,6 +24,75 @@ constexpr int kDefaultThumbSize = 112;
 
 // 缩略图缓存总字节上限（32 MB）
 constexpr int kMaxCacheBytes = 32 * 1024 * 1024;
+
+// 使用内置编解码注册表回退解码 Qt 无法读取的格式（如 AVIF / HEIC / JXL）
+QImage decodeViaCodecFallback(const QString& filePath)
+{
+    auto readRes = AtomicFile::readAllBytes(filePath);
+    if(!readRes)
+    {
+        return QImage();
+    }
+
+    const QByteArray& rawBytes = readRes.value();
+    const std::span<const std::byte> view(
+        reinterpret_cast<const std::byte*>(rawBytes.constData()),
+        static_cast<std::size_t>(rawBytes.size())
+    );
+
+    const ICodec* decoder = CodecRegistry::createDefault().findDecoder(view);
+    if(decoder == nullptr)
+    {
+        return QImage();
+    }
+
+    auto decodeRes = decoder->decode(view);
+    if(!decodeRes)
+    {
+        return QImage();
+    }
+
+    auto downRes = ImageBuffer::to8Bit(std::move(decodeRes.value()));
+    if(!downRes)
+    {
+        return QImage();
+    }
+
+    const ImageBuffer& buffer = downRes.value();
+    QImage::Format qFmt = QImage::Format_Invalid;
+    std::size_t rowBytes = 0;
+
+    switch(buffer.pixelFormat())
+    {
+    case PixelFormat::Gray8:
+        qFmt = QImage::Format_Grayscale8;
+        rowBytes = static_cast<std::size_t>(buffer.width());
+        break;
+    case PixelFormat::Rgb8:
+        qFmt = QImage::Format_RGB888;
+        rowBytes = static_cast<std::size_t>(buffer.width()) * 3ULL;
+        break;
+    case PixelFormat::Rgba8:
+        qFmt = QImage::Format_RGBA8888;
+        rowBytes = static_cast<std::size_t>(buffer.width()) * 4ULL;
+        break;
+    default:
+        return QImage();
+    }
+
+    QImage image(buffer.width(), buffer.height(), qFmt);
+    if(image.isNull())
+    {
+        return QImage();
+    }
+
+    for(int y = 0; y < buffer.height(); ++y)
+    {
+        std::memcpy(image.scanLine(y), buffer.row(y).data(), rowBytes);
+    }
+
+    return image;
+}
 
 // 异步缩略图响应对象：封装解码结果并在完成后通知 QML 渲染线程
 class ThumbnailResponse : public QQuickImageResponse
@@ -89,6 +163,11 @@ public:
         }
 
         QImage image = reader.read();
+        if(image.isNull())
+        {
+            // 若系统未安装对应 Qt 图像插件（如 AVIF/HEIC/JXL），回退至内置编解码器解码
+            image = decodeViaCodecFallback(m_filePath);
+        }
         if(image.isNull())
         {
             m_response->complete(QImage(), reader.errorString());

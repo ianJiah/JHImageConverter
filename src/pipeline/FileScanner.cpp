@@ -4,13 +4,149 @@
 #include "utils/MagicSniffer.hpp"
 
 #include <QDebug>
+#include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QSize>
 
+#ifdef JH_ENABLE_AVIF
+#include <avif/avif.h>
+#endif
+
+#ifdef JH_ENABLE_HEIC
+#include <libheif/heif.h>
+#endif
+
+#ifdef JH_ENABLE_JXL
+#include <jxl/decode_cxx.h>
+#endif
+
 namespace jh
 {
+
+namespace
+{
+
+// 轻量读取新格式（AVIF / HEIC / JXL）图像头尺寸，仅解析容器头不解码像素
+QSize peekHeaderSizeFallback(const QString& filePath, ImageFormat format)
+{
+    if(format != ImageFormat::Avif && format != ImageFormat::Heic && format != ImageFormat::Jxl)
+    {
+        return QSize();
+    }
+
+    QFile file(filePath);
+    if(!file.open(QIODevice::ReadOnly))
+    {
+        return QSize();
+    }
+
+    const QByteArray bytes = file.readAll();
+    if(bytes.isEmpty())
+    {
+        return QSize();
+    }
+
+#ifdef JH_ENABLE_AVIF
+    if(format == ImageFormat::Avif)
+    {
+        avifDecoder* decoder = avifDecoderCreate();
+        if(decoder == nullptr)
+        {
+            return QSize();
+        }
+
+        QSize result;
+        if(avifDecoderSetIOMemory(
+               decoder,
+               reinterpret_cast<const uint8_t*>(bytes.constData()),
+               static_cast<std::size_t>(bytes.size())) == AVIF_RESULT_OK &&
+           avifDecoderParse(decoder) == AVIF_RESULT_OK &&
+           decoder->image != nullptr)
+        {
+            result = QSize(
+                static_cast<int>(decoder->image->width),
+                static_cast<int>(decoder->image->height)
+            );
+        }
+
+        avifDecoderDestroy(decoder);
+        return result;
+    }
+#endif
+
+#ifdef JH_ENABLE_HEIC
+    if(format == ImageFormat::Heic)
+    {
+        heif_context* ctx = heif_context_alloc();
+        if(ctx == nullptr)
+        {
+            return QSize();
+        }
+
+        QSize result;
+        if(heif_context_read_from_memory_without_copy(
+               ctx,
+               bytes.constData(),
+               static_cast<std::size_t>(bytes.size()),
+               nullptr).code == heif_error_Ok)
+        {
+            heif_image_handle* handle = nullptr;
+            if(heif_context_get_primary_image_handle(ctx, &handle).code == heif_error_Ok &&
+               handle != nullptr)
+            {
+                result = QSize(
+                    heif_image_handle_get_width(handle),
+                    heif_image_handle_get_height(handle)
+                );
+                heif_image_handle_release(handle);
+            }
+        }
+
+        heif_context_free(ctx);
+        return result;
+    }
+#endif
+
+#ifdef JH_ENABLE_JXL
+    if(format == ImageFormat::Jxl)
+    {
+        auto dec = JxlDecoderMake(nullptr);
+        if(!dec)
+        {
+            return QSize();
+        }
+
+        if(JxlDecoderSubscribeEvents(dec.get(), JXL_DEC_BASIC_INFO) != JXL_DEC_SUCCESS)
+        {
+            return QSize();
+        }
+        if(JxlDecoderSetInput(
+               dec.get(),
+               reinterpret_cast<const uint8_t*>(bytes.constData()),
+               static_cast<std::size_t>(bytes.size())) != JXL_DEC_SUCCESS)
+        {
+            return QSize();
+        }
+        JxlDecoderCloseInput(dec.get());
+
+        if(JxlDecoderProcessInput(dec.get()) == JXL_DEC_BASIC_INFO)
+        {
+            JxlBasicInfo info{};
+            if(JxlDecoderGetBasicInfo(dec.get(), &info) == JXL_DEC_SUCCESS)
+            {
+                return QSize(static_cast<int>(info.xsize), static_cast<int>(info.ysize));
+            }
+        }
+    }
+#endif
+
+    return QSize();
+}
+
+} // namespace
 
 // 将 QML 传来的本地路径或 file:// URL 列表展开为去重后的图片任务列表
 QList<ConvertTask> FileScanner::scanUrls(
@@ -61,15 +197,18 @@ QList<ConvertTask> FileScanner::scanPaths(
         // 目录则递归遍历所有文件
         if(info.isDir())
         {
+            const QString rootPath = info.absoluteFilePath();
+            const QDir rootDir(rootPath);
             QDirIterator it(
-                info.absoluteFilePath(),
+                rootPath,
                 QDir::Files | QDir::Readable,
                 QDirIterator::Subdirectories
             );
 
             while(it.hasNext())
             {
-                const QString filePath = QFileInfo(it.next()).canonicalFilePath();
+                const QString nextPath = it.next();
+                const QString filePath = QFileInfo(nextPath).canonicalFilePath();
                 if(filePath.isEmpty() || seenPaths.contains(filePath))
                 {
                     continue;
@@ -78,6 +217,8 @@ QList<ConvertTask> FileScanner::scanPaths(
                 ConvertTask task;
                 if(inspectImageFile(filePath, nextTaskId, task))
                 {
+                    // 记录相对于导入根目录的子路径，用于自定义输出目录时还原层级
+                    task.relativePath = rootDir.relativeFilePath(nextPath);
                     seenPaths.insert(filePath);
                     tasks.append(std::move(task));
                     ++nextTaskId;
@@ -135,7 +276,12 @@ bool FileScanner::inspectImageFile(const QString& filePath, quint64 taskId, Conv
     int height = 0;
     QImageReader reader(filePath);
     reader.setAutoTransform(true);
-    const QSize imgSize = reader.size();
+    QSize imgSize = reader.size();
+    if(!imgSize.isValid())
+    {
+        // 当系统未安装 AVIF/HEIC/JXL 的 Qt 图像插件时，回退至内置编解码库仅读取容器头尺寸
+        imgSize = peekHeaderSizeFallback(filePath, format);
+    }
     if(imgSize.isValid())
     {
         width = imgSize.width();
