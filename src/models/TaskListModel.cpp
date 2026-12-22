@@ -1,0 +1,376 @@
+#include "models/TaskListModel.hpp"
+
+#include "utils/FormatUtils.hpp"
+
+#include <QDebug>
+#include <QMutexLocker>
+#include <QUrl>
+
+#include <algorithm>
+
+namespace jh
+{
+
+// 构造任务列表模型并初始化 40ms 批量刷新定时器
+TaskListModel::TaskListModel(QObject* parent)
+    : QAbstractListModel(parent)
+{
+    // 每 40ms 合并刷新一次任务状态，防止高并发下 QML 列表信号风暴
+    m_flushTimer.setInterval(40);
+    m_flushTimer.setSingleShot(true);
+    connect(&m_flushTimer, &QTimer::timeout, this, &TaskListModel::flushPendingUpdates);
+}
+
+// 返回当前任务总数
+int TaskListModel::rowCount(const QModelIndex& parent) const
+{
+    if(parent.isValid())
+    {
+        return 0;
+    }
+
+    return static_cast<int>(m_tasks.size());
+}
+
+// 根据索引和角色返回 QML 所需数据
+QVariant TaskListModel::data(const QModelIndex& index, int role) const
+{
+    if(!index.isValid() || index.row() < 0 || index.row() >= m_tasks.size())
+    {
+        return QVariant();
+    }
+
+    const ConvertTask& task = m_tasks.at(index.row());
+
+    switch(role)
+    {
+    case IdRole:
+        return QVariant::fromValue(task.id);
+    case SourcePathRole:
+        return task.sourcePath;
+    case FileNameRole:
+        return task.fileName;
+    case SourceFormatNameRole:
+        return FormatUtils::formatDisplayName(task.sourceFormat);
+    case SourceFormatCodeRole:
+        return static_cast<int>(task.sourceFormat);
+    case WidthRole:
+        return task.width;
+    case HeightRole:
+        return task.height;
+    case DimensionsTextRole:
+        return FormatUtils::formatDimensions(task.width, task.height);
+    case FileSizeRole:
+        return task.fileSize;
+    case FileSizeTextRole:
+        return FormatUtils::formatFileSize(task.fileSize);
+    case OutputSizeTextRole:
+        return task.outputSize > 0 ? FormatUtils::formatFileSize(task.outputSize) : QString();
+    case StatusCodeRole:
+        return static_cast<int>(task.status);
+    case StatusTextRole:
+        return FormatUtils::statusDisplayName(task.status);
+    case ProgressRole:
+        return task.progress;
+    case ErrorMessageRole:
+        return task.errorMessage;
+    case ThumbnailUrlRole:
+        // 使用百分号编码传递完整路径给异步缩略图提供器
+        return QStringLiteral("image://thumbnail/%1")
+            .arg(QString::fromLatin1(QUrl::toPercentEncoding(task.sourcePath)));
+    default:
+        return QVariant();
+    }
+}
+
+// 返回角色名映射表
+QHash<int, QByteArray> TaskListModel::roleNames() const
+{
+    return {
+        {IdRole, "taskId"},
+        {SourcePathRole, "sourcePath"},
+        {FileNameRole, "fileName"},
+        {SourceFormatNameRole, "sourceFormatName"},
+        {SourceFormatCodeRole, "sourceFormatCode"},
+        {WidthRole, "imageWidth"},
+        {HeightRole, "imageHeight"},
+        {DimensionsTextRole, "dimensionsText"},
+        {FileSizeRole, "fileSize"},
+        {FileSizeTextRole, "fileSizeText"},
+        {OutputSizeTextRole, "outputSizeText"},
+        {StatusCodeRole, "statusCode"},
+        {StatusTextRole, "statusText"},
+        {ProgressRole, "progress"},
+        {ErrorMessageRole, "errorMessage"},
+        {ThumbnailUrlRole, "thumbnailUrl"}
+    };
+}
+
+// 批量追加新任务（自动跳过已存在路径）
+void TaskListModel::appendTasks(QList<ConvertTask> newTasks)
+{
+    QList<ConvertTask> filtered;
+    filtered.reserve(newTasks.size());
+
+    for(ConvertTask& task : newTasks)
+    {
+        if(task.sourcePath.isEmpty() || m_pathSet.contains(task.sourcePath))
+        {
+            continue;
+        }
+
+        m_pathSet.insert(task.sourcePath);
+        filtered.append(std::move(task));
+    }
+
+    if(filtered.isEmpty())
+    {
+        return;
+    }
+
+    const int firstRow = static_cast<int>(m_tasks.size());
+    const int lastRow = firstRow + static_cast<int>(filtered.size()) - 1;
+
+    beginInsertRows(QModelIndex(), firstRow, lastRow);
+    for(ConvertTask& task : filtered)
+    {
+        const int row = static_cast<int>(m_tasks.size());
+        m_idToRow.insert(task.id, row);
+        m_tasks.append(std::move(task));
+    }
+    endInsertRows();
+
+    emit countChanged();
+    emit summaryChanged();
+    qDebug() << "已向任务队列批量添加图片：" << filtered.size() << "，当前总数：" << m_tasks.size();
+}
+
+// 移除指定任务编号的任务
+void TaskListModel::removeTask(quint64 taskId)
+{
+    auto it = m_idToRow.constFind(taskId);
+    if(it == m_idToRow.constEnd())
+    {
+        return;
+    }
+
+    const int row = it.value();
+    beginRemoveRows(QModelIndex(), row, row);
+    m_pathSet.remove(m_tasks.at(row).sourcePath);
+    m_tasks.removeAt(row);
+    rebuildIndexMap();
+    endRemoveRows();
+
+    emit countChanged();
+    emit summaryChanged();
+}
+
+// 清空所有任务
+void TaskListModel::clearAll()
+{
+    if(m_tasks.isEmpty())
+    {
+        return;
+    }
+
+    beginResetModel();
+    m_tasks.clear();
+    m_idToRow.clear();
+    m_pathSet.clear();
+    endResetModel();
+
+    {
+        QMutexLocker locker(&m_updateMutex);
+        m_pendingUpdates.clear();
+    }
+
+    emit countChanged();
+    emit summaryChanged();
+    qDebug() << "已清空全部任务队列。";
+}
+
+// 移除所有已完成任务
+void TaskListModel::clearCompleted()
+{
+    QList<ConvertTask> remaining;
+    remaining.reserve(m_tasks.size());
+
+    bool removedAny = false;
+    for(ConvertTask& task : m_tasks)
+    {
+        if(task.status == TaskStatus::Completed)
+        {
+            m_pathSet.remove(task.sourcePath);
+            removedAny = true;
+            continue;
+        }
+
+        remaining.append(std::move(task));
+    }
+
+    if(!removedAny)
+    {
+        return;
+    }
+
+    beginResetModel();
+    m_tasks = std::move(remaining);
+    rebuildIndexMap();
+    endResetModel();
+
+    emit countChanged();
+    emit summaryChanged();
+    qDebug() << "已清理已完成任务，剩余任务数：" << m_tasks.size();
+}
+
+// 获取所有待转换任务快照
+QList<ConvertTask> TaskListModel::getPendingTasks() const
+{
+    QList<ConvertTask> pending;
+    for(const ConvertTask& task : m_tasks)
+    {
+        if(task.status == TaskStatus::Pending)
+        {
+            pending.append(task);
+        }
+    }
+
+    return pending;
+}
+
+// 获取当前已加入队列的规范化路径集合
+QSet<QString> TaskListModel::existingPaths() const
+{
+    return m_pathSet;
+}
+
+// 线程安全接口：由后台工作线程投递状态变更，交由主线程定时器批量刷新
+void TaskListModel::enqueueStatusUpdate(
+    quint64 taskId,
+    TaskStatus status,
+    int progress,
+    qint64 outputSize,
+    const QString& errorMessage)
+{
+    {
+        QMutexLocker locker(&m_updateMutex);
+        m_pendingUpdates.append(PendingUpdate{
+            taskId,
+            status,
+            std::clamp(progress, 0, 100),
+            outputSize,
+            errorMessage
+        });
+    }
+
+    // 在主线程安全启动合并定时器
+    if(!m_flushTimer.isActive())
+    {
+        QMetaObject::invokeMethod(&m_flushTimer, [this]()
+        {
+            if(!m_flushTimer.isActive())
+            {
+                m_flushTimer.start();
+            }
+        }, Qt::QueuedConnection);
+    }
+}
+
+// 获取待转换任务数量
+int TaskListModel::pendingCount() const
+{
+    return static_cast<int>(std::count_if(m_tasks.cbegin(), m_tasks.cend(), [](const ConvertTask& task)
+    {
+        return task.status == TaskStatus::Pending;
+    }));
+}
+
+// 获取已完成任务数量
+int TaskListModel::completedCount() const
+{
+    return static_cast<int>(std::count_if(m_tasks.cbegin(), m_tasks.cend(), [](const ConvertTask& task)
+    {
+        return task.status == TaskStatus::Completed;
+    }));
+}
+
+// 获取失败任务数量
+int TaskListModel::failedCount() const
+{
+    return static_cast<int>(std::count_if(m_tasks.cbegin(), m_tasks.cend(), [](const ConvertTask& task)
+    {
+        return task.status == TaskStatus::Failed;
+    }));
+}
+
+// 定时器触发：批量应用挂起的状态更新并合并发送 dataChanged
+void TaskListModel::flushPendingUpdates()
+{
+    QList<PendingUpdate> batch;
+    {
+        QMutexLocker locker(&m_updateMutex);
+        if(m_pendingUpdates.isEmpty())
+        {
+            return;
+        }
+        batch.swap(m_pendingUpdates);
+    }
+
+    int minRow = static_cast<int>(m_tasks.size());
+    int maxRow = -1;
+    bool statusChanged = false;
+
+    for(const PendingUpdate& update : batch)
+    {
+        auto it = m_idToRow.constFind(update.taskId);
+        if(it == m_idToRow.constEnd())
+        {
+            continue;
+        }
+
+        const int row = it.value();
+        ConvertTask& task = m_tasks[row];
+        if(task.status != update.status)
+        {
+            statusChanged = true;
+        }
+
+        task.status = update.status;
+        task.progress = update.progress;
+        if(update.outputSize > 0)
+        {
+            task.outputSize = update.outputSize;
+        }
+        task.errorMessage = update.errorMessage;
+
+        minRow = std::min(minRow, row);
+        maxRow = std::max(maxRow, row);
+    }
+
+    if(maxRow >= minRow)
+    {
+        emit dataChanged(
+            index(minRow, 0),
+            index(maxRow, 0),
+            {StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole}
+        );
+    }
+
+    if(statusChanged)
+    {
+        emit summaryChanged();
+    }
+}
+
+// 重建 taskId -> row 行号映射表
+void TaskListModel::rebuildIndexMap()
+{
+    m_idToRow.clear();
+    m_idToRow.reserve(m_tasks.size());
+    for(int i = 0; i < m_tasks.size(); ++i)
+    {
+        m_idToRow.insert(m_tasks.at(i).id, i);
+    }
+}
+
+} // namespace jh
