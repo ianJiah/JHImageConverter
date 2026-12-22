@@ -6,6 +6,8 @@ import ImageConverter
 ColumnLayout {
     id: root
 
+    readonly property var caps: converterController.formatCapabilities(conversionSettings.targetFormat)
+
     spacing: 10
     Layout.fillWidth: true
 
@@ -28,8 +30,11 @@ ColumnLayout {
 
     StyledSwitch {
         label: "保留 GPS 位置"
-        description: "建议分享图片时关闭以保护隐私"
-        checked: conversionSettings.keepGps
+        description: conversionSettings.keepExif
+            ? "建议分享图片时关闭以保护隐私"
+            : "需先开启「保留 EXIF 信息」"
+        checked: conversionSettings.keepExif && conversionSettings.keepGps
+        controlEnabled: conversionSettings.keepExif
         onToggled: function(state) {
             conversionSettings.keepGps = state
         }
@@ -37,7 +42,9 @@ ColumnLayout {
 
     StyledSwitch {
         label: "保留 ICC 配置文件"
-        checked: conversionSettings.keepIcc
+        description: root.caps.icc ? "" : (conversionSettings.targetFormatName + " 当前不写入 ICC 配置")
+        checked: root.caps.icc && conversionSettings.keepIcc
+        controlEnabled: root.caps.icc
         onToggled: function(state) {
             conversionSettings.keepIcc = state
         }

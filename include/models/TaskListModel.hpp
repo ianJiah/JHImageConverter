@@ -43,7 +43,8 @@ public:
         StatusTextRole,
         ProgressRole,
         ErrorMessageRole,
-        ThumbnailUrlRole
+        ThumbnailUrlRole,
+        TargetFormatNameRole
     };
     Q_ENUM(TaskRoles)
 
@@ -84,7 +85,8 @@ public:
         int progress = 0,
         qint64 outputSize = 0,
         const QString& errorMessage = QString(),
-        const QString& outputPath = QString()
+        const QString& outputPath = QString(),
+        ImageFormat targetFormat = ImageFormat::Unknown
     );
 
     // 获取待转换任务数量
@@ -117,6 +119,7 @@ private:
         qint64 outputSize = 0;      // 输出文件字节数
         QString errorMessage;       // 错误说明（如有）
         QString outputPath;         // 输出文件绝对路径（完成后更新）
+        ImageFormat targetFormat = ImageFormat::Unknown; // 实际转换的目标格式
     };
 
     // 重建 taskId -> row 行号映射表

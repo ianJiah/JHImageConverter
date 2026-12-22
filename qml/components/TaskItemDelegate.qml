@@ -20,6 +20,7 @@ Rectangle {
     required property int progress
     required property string errorMessage
     required property string thumbnailUrl
+    required property string targetFormatName
 
     height: 70
     radius: 6
@@ -110,7 +111,7 @@ Rectangle {
                     Text {
                         id: flowLabel
                         anchors.centerIn: parent
-                        text: root.sourceFormatName + " → " + conversionSettings.targetFormatName
+                        text: root.sourceFormatName + " → " + (root.targetFormatName.length > 0 ? root.targetFormatName : conversionSettings.targetFormatName)
                         font.family: Theme.fontFamily
                         font.pixelSize: 10
                         font.weight: Font.DemiBold

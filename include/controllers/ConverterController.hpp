@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QString>
 #include <QUrl>
+#include <QVariantMap>
 
 #include <atomic>
 #include <condition_variable>
@@ -73,6 +74,9 @@ public:
 
     // 查询指定输出格式在当前构建中是否已接入编码器
     Q_INVOKABLE bool isFormatSupported(int formatCode) const;
+
+    // 查询指定输出格式当前实际生效的编码参数能力（供 QML 动态禁用与提示）
+    Q_INVOKABLE QVariantMap formatCapabilities(int formatCode) const;
 
     // 更新底部状态栏提示（供 QML 交互提示复用）
     Q_INVOKABLE void notifyMessage(const QString& message);

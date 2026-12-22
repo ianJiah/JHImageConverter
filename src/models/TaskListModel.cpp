@@ -80,6 +80,10 @@ QVariant TaskListModel::data(const QModelIndex& index, int role) const
         // 使用百分号编码传递完整路径给异步缩略图提供器
         return QStringLiteral("image://thumbnail/%1")
             .arg(QString::fromLatin1(QUrl::toPercentEncoding(task.sourcePath)));
+    case TargetFormatNameRole:
+        return task.targetFormat != ImageFormat::Unknown
+            ? FormatUtils::formatDisplayName(task.targetFormat)
+            : QString();
     default:
         return QVariant();
     }
@@ -105,7 +109,8 @@ QHash<int, QByteArray> TaskListModel::roleNames() const
         {StatusTextRole, "statusText"},
         {ProgressRole, "progress"},
         {ErrorMessageRole, "errorMessage"},
-        {ThumbnailUrlRole, "thumbnailUrl"}
+        {ThumbnailUrlRole, "thumbnailUrl"},
+        {TargetFormatNameRole, "targetFormatName"}
     };
 }
 
@@ -254,7 +259,8 @@ void TaskListModel::enqueueStatusUpdate(
     int progress,
     qint64 outputSize,
     const QString& errorMessage,
-    const QString& outputPath)
+    const QString& outputPath,
+    ImageFormat targetFormat)
 {
     {
         QMutexLocker locker(&m_updateMutex);
@@ -264,7 +270,8 @@ void TaskListModel::enqueueStatusUpdate(
             std::clamp(progress, 0, 100),
             outputSize,
             errorMessage,
-            outputPath
+            outputPath,
+            targetFormat
         });
     }
 
@@ -353,6 +360,10 @@ void TaskListModel::flushPendingUpdates()
         {
             task.outputPath = update.outputPath;
         }
+        if(update.targetFormat != ImageFormat::Unknown)
+        {
+            task.targetFormat = update.targetFormat;
+        }
         task.errorMessage = update.errorMessage;
 
         minRow = std::min(minRow, row);
@@ -364,7 +375,7 @@ void TaskListModel::flushPendingUpdates()
         emit dataChanged(
             index(minRow, 0),
             index(maxRow, 0),
-            {OutputPathRole, StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole}
+            {OutputPathRole, StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole, TargetFormatNameRole}
         );
     }
 

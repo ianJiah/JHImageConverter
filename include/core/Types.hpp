@@ -152,6 +152,7 @@ struct ConvertTask
     QString fileName;                               // 文件名（含扩展名）
     QString outputPath;                             // 目标输出文件路径（执行时确定）
     ImageFormat sourceFormat = ImageFormat::Unknown;// 源图片格式（优先由魔数识别）
+    ImageFormat targetFormat = ImageFormat::Unknown;// 实际转换的目标格式（未开始转换时为 Unknown）
     int width = 0;                                  // 源图片宽度（像素）
     int height = 0;                                 // 源图片高度（像素）
     qint64 fileSize = 0;                            // 源文件大小（字节）

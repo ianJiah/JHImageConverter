@@ -113,6 +113,95 @@ bool ConverterController::isFormatSupported(int formatCode) const
     return m_codecRegistry.findEncoder(static_cast<ImageFormat>(formatCode)) != nullptr;
 }
 
+// 查询指定输出格式当前实际生效的编码参数能力（供 QML 动态禁用与提示）
+QVariantMap ConverterController::formatCapabilities(int formatCode) const
+{
+    const ImageFormat format = static_cast<ImageFormat>(formatCode);
+    const ICodec* encoder = m_codecRegistry.findEncoder(format);
+    const bool supported = (encoder != nullptr);
+
+    bool supportsQuality = false;
+    bool supportsLossless = false;
+    bool alwaysLossless = false;
+    bool supportsSpeed = false;
+    bool supportsChroma = false;
+    bool bitDepthSelectable = false;
+    bool supportsAlphaQuality = false;
+    bool supportsProgressive = false;
+    bool supportsIcc = false;
+
+    if(supported)
+    {
+        switch(format)
+        {
+        case ImageFormat::Jpeg:
+            supportsQuality = true;
+            supportsChroma = true;
+            supportsProgressive = true;
+            supportsIcc = true;
+            break;
+        case ImageFormat::Png:
+            supportsLossless = true;
+            alwaysLossless = true;
+            supportsSpeed = true;
+            supportsIcc = true;
+            break;
+        case ImageFormat::WebP:
+            supportsQuality = true;
+            supportsLossless = true;
+            supportsSpeed = true;
+            supportsAlphaQuality = true;
+            break;
+        case ImageFormat::Avif:
+            supportsQuality = true;
+            supportsLossless = true;
+            supportsSpeed = true;
+            supportsChroma = true;
+            bitDepthSelectable = true;
+            supportsAlphaQuality = true;
+            supportsIcc = true;
+            break;
+        case ImageFormat::Heic:
+            supportsQuality = true;
+            supportsLossless = true;
+            supportsSpeed = true;
+            supportsChroma = true;
+            supportsIcc = true;
+            break;
+        case ImageFormat::Jxl:
+            supportsQuality = true;
+            supportsLossless = true;
+            supportsSpeed = true;
+            supportsIcc = true;
+            break;
+        case ImageFormat::Tiff:
+            supportsLossless = true;
+            alwaysLossless = true;
+            supportsIcc = true;
+            break;
+        case ImageFormat::Bmp:
+            supportsLossless = true;
+            alwaysLossless = true;
+            break;
+        default:
+            break;
+        }
+    }
+
+    return {
+        {QStringLiteral("supported"), supported},
+        {QStringLiteral("quality"), supportsQuality},
+        {QStringLiteral("lossless"), supportsLossless},
+        {QStringLiteral("alwaysLossless"), alwaysLossless},
+        {QStringLiteral("encoderSpeed"), supportsSpeed},
+        {QStringLiteral("chroma"), supportsChroma},
+        {QStringLiteral("bitDepthSelectable"), bitDepthSelectable},
+        {QStringLiteral("alphaQuality"), supportsAlphaQuality},
+        {QStringLiteral("progressive"), supportsProgressive},
+        {QStringLiteral("icc"), supportsIcc}
+    };
+}
+
 // 更新底部状态栏提示（供 QML 复用）
 void ConverterController::notifyMessage(const QString& message)
 {
@@ -283,8 +372,9 @@ Task<void> ConverterController::runSingleTaskAsync(
 {
     InFlightGuard guard(lifecycle);
     TaskStatus finalStatus = TaskStatus::Failed;
+    const ImageFormat targetFormat = config.targetFormat;
 
-    auto onUpdate = [this, &finalStatus, &lifecycle](
+    auto onUpdate = [this, &finalStatus, &lifecycle, targetFormat](
         quint64 taskId,
         TaskStatus status,
         int progress,
@@ -295,7 +385,10 @@ Task<void> ConverterController::runSingleTaskAsync(
         finalStatus = status;
         if(!lifecycle->shuttingDown.load(std::memory_order_acquire))
         {
-            m_taskModel->enqueueStatusUpdate(taskId, status, progress, outputSize, errorMessage, outputPath);
+            const ImageFormat recordedFormat = (status == TaskStatus::Pending || status == TaskStatus::Cancelled)
+                ? ImageFormat::Unknown
+                : targetFormat;
+            m_taskModel->enqueueStatusUpdate(taskId, status, progress, outputSize, errorMessage, outputPath, recordedFormat);
         }
     };
 
