@@ -1,0 +1,126 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import ImageConverter
+
+// JHImageConverter 主窗口：无边框清新薄荷绿双栏布局
+ApplicationWindow {
+    id: mainWindow
+
+    visible: true
+    width: 1080
+    height: 700
+    minimumWidth: 880
+    minimumHeight: 580
+    title: "JHImageConverter - 批量图片转换器"
+    flags: Qt.Window | Qt.FramelessWindowHint
+    color: "transparent"
+
+    // 外层圆角窗口容器
+    Rectangle {
+        id: shell
+        anchors.fill: parent
+        color: Theme.bgWindow
+        radius: mainWindow.visibility === Window.Maximized ? 0 : 12
+        border.width: mainWindow.visibility === Window.Maximized ? 0 : 1
+        border.color: Theme.borderStrong
+        clip: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            // 自定义标题栏
+            TitleBar {
+                Layout.fillWidth: true
+                targetWindow: mainWindow
+            }
+
+            // 主工作区：左侧任务队列 + 右侧设置面板
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                Layout.topMargin: 4
+                Layout.bottomMargin: 8
+                spacing: 16
+
+                LeftTaskPanel {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    onSelectFilesRequested: fileDialog.open()
+                    onSelectFolderRequested: folderDialog.open()
+                }
+
+                RightSettingsPanel {
+                    Layout.preferredWidth: 340
+                    Layout.minimumWidth: 300
+                    Layout.fillHeight: true
+                    onSelectOutputDirRequested: outputDirDialog.open()
+                }
+            }
+
+            // 底部轻量状态栏
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                color: "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
+                    spacing: 10
+
+                    Rectangle {
+                        width: 7
+                        height: 7
+                        radius: 4
+                        color: converterController.isScanning ? Theme.warningText : Theme.primary
+                    }
+
+                    Text {
+                        text: converterController.statusMessage
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textMuted
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        text: "C++20 · Qt 6 · M1 骨架"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontCaption
+                        color: Theme.textMuted
+                    }
+                }
+            }
+        }
+    }
+
+    // 图片多选对话框
+    FileDialog {
+        id: fileDialog
+        title: "选择要转换的图片"
+        fileMode: FileDialog.OpenFiles
+        nameFilters: converterController.nameFilters()
+        onAccepted: converterController.addUrls(selectedFiles)
+    }
+
+    // 文件夹选择对话框
+    FolderDialog {
+        id: folderDialog
+        title: "选择包含图片的文件夹"
+        onAccepted: converterController.addUrls([selectedFolder])
+    }
+
+    // 自定义输出目录对话框
+    FolderDialog {
+        id: outputDirDialog
+        title: "选择输出目录"
+        onAccepted: converterController.setOutputDirFromUrl(selectedFolder)
+    }
+}
