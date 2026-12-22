@@ -3,6 +3,7 @@
 #include "pipeline/ColorManager.hpp"
 #include "pipeline/ImageResizer.hpp"
 #include "pipeline/MetadataService.hpp"
+#include "utils/AndroidStorage.hpp"
 #include "utils/AtomicFile.hpp"
 #include "utils/FormatUtils.hpp"
 
@@ -268,23 +269,25 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 6. 切换到 IO 线程池原子写入目标文件
+    // 6. 切换到 IO 线程池写入目标输出（桌面端原子落盘，Android 兼容 MediaStore / SAF）
     co_await m_ioPool.schedule();
     report(TaskStatus::Processing, 88);
 
     const qint64 outputSize = encodedOutput.size();
-    auto writeResult = AtomicFile::writeAllBytes(outputPath, encodedOutput);
+    auto writeResult = AtomicFile::writeOutput(outputPath, encodedOutput);
     if(!writeResult)
     {
         report(TaskStatus::Failed, 0, 0, writeResult.error().message);
         co_return;
     }
 
+    const QString actualOutputPath = writeResult.value();
+
     // 显式归还内存配额（析构也会兜底释放）
     memoryLease.release();
 
-    qDebug() << "转换完成：" << task.fileName << "->" << outputPath << "输出大小：" << outputSize;
-    report(TaskStatus::Completed, 100, outputSize, QString(), outputPath);
+    qDebug() << "转换完成：" << task.fileName << "->" << actualOutputPath << "输出大小：" << outputSize;
+    report(TaskStatus::Completed, 100, outputSize, QString(), actualOutputPath);
 }
 
 // 根据源路径与输出设置计算最终目标路径
@@ -296,12 +299,66 @@ QString ConvertPipeline::resolveOutputPath(
 {
     outSkipped = false;
 
-    const QFileInfo srcInfo(sourcePath);
     const QString ext = FormatUtils::formatExtension(config.targetFormat);
     if(ext.isEmpty())
     {
         return QString();
     }
+
+    // Android content:// 输入或 SAF 目录树输出：生成对应的虚拟输出 URI
+    const bool sourceIsContent = AndroidStorage::isContentUri(sourcePath);
+    const bool outputIsContent = !config.outputToSourceDir && AndroidStorage::isContentUri(config.outputDir);
+    if(sourceIsContent || outputIsContent)
+    {
+        const QString displayName = AndroidStorage::resolveDisplayName(sourcePath);
+        QString baseName = QFileInfo(displayName).completeBaseName();
+        if(baseName.isEmpty())
+        {
+            baseName = QStringLiteral("converted");
+        }
+        const QString outputFileName = QStringLiteral("%1.%2").arg(baseName, ext);
+
+        if(outputIsContent)
+        {
+            return AndroidStorage::makeSafOutputUri(config.outputDir, outputFileName);
+        }
+
+        if(!config.outputToSourceDir && !config.outputDir.isEmpty())
+        {
+            const QDir dir(config.outputDir);
+            QString candidate = dir.filePath(outputFileName);
+            if(!QFileInfo::exists(candidate))
+            {
+                return candidate;
+            }
+            if(config.conflictPolicy == ConflictPolicy::Skip)
+            {
+                outSkipped = true;
+                return QString();
+            }
+            if(config.conflictPolicy == ConflictPolicy::Overwrite)
+            {
+                return candidate;
+            }
+            for(int index = 1; index < 10000; ++index)
+            {
+                candidate = dir.filePath(QStringLiteral("%1_%2.%3").arg(baseName).arg(index).arg(ext));
+                if(!QFileInfo::exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            return QString();
+        }
+
+#ifdef Q_OS_ANDROID
+        return AndroidStorage::makeMediaStoreOutputUri(outputFileName);
+#else
+        return QString();
+#endif
+    }
+
+    const QFileInfo srcInfo(sourcePath);
 
     QString baseDir = (!config.outputToSourceDir && !config.outputDir.isEmpty())
         ? config.outputDir

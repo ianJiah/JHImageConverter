@@ -23,11 +23,18 @@ std::size_t alignUp(std::size_t value, std::size_t alignment) noexcept
     return (value + alignment - 1) & ~(alignment - 1);
 }
 
-// 跨平台分配对齐内存（Windows 下兼容 MSVC 与 MinGW）
+// 跨平台分配对齐内存（Windows 用 _aligned_malloc，Android 用 posix_memalign 兼容全 API 级别）
 std::byte* allocateAligned(std::size_t size, std::size_t alignment) noexcept
 {
 #ifdef _WIN32
     return static_cast<std::byte*>(_aligned_malloc(size, alignment));
+#elif defined(__ANDROID__)
+    void* ptr = nullptr;
+    if(posix_memalign(&ptr, alignment, size) != 0)
+    {
+        return nullptr;
+    }
+    return static_cast<std::byte*>(ptr);
 #else
     return static_cast<std::byte*>(std::aligned_alloc(alignment, size));
 #endif

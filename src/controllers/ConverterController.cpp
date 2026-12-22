@@ -2,6 +2,7 @@
 
 #include "async/Task.hpp"
 #include "pipeline/FileScanner.hpp"
+#include "utils/AndroidStorage.hpp"
 #include "utils/FormatUtils.hpp"
 
 #include <QDebug>
@@ -105,6 +106,16 @@ void ConverterController::beginInFlightTask()
 QString ConverterController::appVersion() const
 {
     return QStringLiteral(APP_VERSION);
+}
+
+// 当前是否运行在 Android 平台
+bool ConverterController::isAndroid() const
+{
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    return false;
+#endif
 }
 
 // 查询指定输出格式在当前构建中是否已接入编码器
@@ -486,17 +497,30 @@ void ConverterController::cancelConvert()
 // 打开系统文件管理器定位指定文件
 void ConverterController::revealInExplorer(const QString& filePath)
 {
-    if(filePath.isEmpty() || !QFileInfo::exists(filePath))
+    if(filePath.isEmpty())
     {
         return;
     }
 
-#ifdef _WIN32
+#ifdef Q_OS_ANDROID
+    if(!AndroidStorage::shareFile(filePath))
+    {
+        setStatusMessage(QStringLiteral("无法打开或分享该图片。"));
+    }
+#elif defined(_WIN32)
+    if(!QFileInfo::exists(filePath))
+    {
+        return;
+    }
     QProcess::startDetached(
         QStringLiteral("explorer.exe"),
         {QStringLiteral("/select,%1").arg(QDir::toNativeSeparators(filePath))}
     );
 #else
+    if(!QFileInfo::exists(filePath))
+    {
+        return;
+    }
     QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(filePath).absolutePath()));
 #endif
 }
@@ -504,6 +528,13 @@ void ConverterController::revealInExplorer(const QString& filePath)
 // 打开当前输出目录（优先使用自定义输出目录，否则使用首个已完成任务输出目录）
 void ConverterController::openOutputFolder() const
 {
+#ifdef Q_OS_ANDROID
+    if(AndroidStorage::openGallery())
+    {
+        return;
+    }
+#endif
+
     QString targetDir;
     if(!m_settings->outputToSourceDir() && !m_settings->outputDir().isEmpty())
     {
@@ -514,12 +545,30 @@ void ConverterController::openOutputFolder() const
         targetDir = m_taskModel->firstCompletedOutputDir();
     }
 
-    if(targetDir.isEmpty() || !QDir(targetDir).exists())
+    if(targetDir.isEmpty() || AndroidStorage::isContentUri(targetDir) || !QDir(targetDir).exists())
     {
         return;
     }
 
     QDesktopServices::openUrl(QUrl::fromLocalFile(targetDir));
+}
+
+// 分享转换后的图片文件（Android 拉起系统分享面板，桌面端回退到定位文件）
+void ConverterController::shareFile(const QString& filePath)
+{
+    if(filePath.isEmpty())
+    {
+        return;
+    }
+
+#ifdef Q_OS_ANDROID
+    if(!AndroidStorage::shareFile(filePath))
+    {
+        setStatusMessage(QStringLiteral("无法拉起系统分享面板。"));
+    }
+#else
+    revealInExplorer(filePath);
+#endif
 }
 
 // 获取支持的文件对话框过滤器字符串列表

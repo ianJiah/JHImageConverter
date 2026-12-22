@@ -33,6 +33,7 @@ class ConverterController : public QObject
     Q_PROPERTY(bool isScanning READ isScanning NOTIFY scanningStateChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(bool isAndroid READ isAndroid CONSTANT)
     Q_PROPERTY(double overallProgress READ overallProgress NOTIFY batchProgressChanged)
     Q_PROPERTY(int batchCompleted READ batchCompleted NOTIFY batchProgressChanged)
     Q_PROPERTY(int batchTotal READ batchTotal NOTIFY batchProgressChanged)
@@ -61,7 +62,10 @@ public:
     QString statusMessage() const { return m_statusMessage; }
 
     // 获取应用版本号
-    QString appVersion() const;
+    Q_INVOKABLE QString appVersion() const;
+
+    // 当前是否运行在 Android 平台
+    bool isAndroid() const;
 
     // 获取当前批量任务整体进度（0.0 ~ 1.0）
     double overallProgress() const { return m_batchTotal > 0 ? static_cast<double>(m_batchCompleted) / m_batchTotal : 0.0; }
@@ -107,6 +111,9 @@ public:
 
     // 打开当前输出目录（优先使用自定义输出目录，否则使用首个已完成任务输出目录）
     Q_INVOKABLE void openOutputFolder() const;
+
+    // 分享转换后的图片文件（Android 拉起系统分享面板，桌面端定位文件）
+    Q_INVOKABLE void shareFile(const QString& filePath);
 
     // 获取支持的文件对话框过滤器字符串列表
     Q_INVOKABLE QStringList nameFilters() const;

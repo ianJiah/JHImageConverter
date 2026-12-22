@@ -321,6 +321,11 @@ QString TaskListModel::firstCompletedOutputDir() const
     {
         if(task.status == TaskStatus::Completed && !task.outputPath.isEmpty())
         {
+            // Android content:// 输出无传统目录路径
+            if(task.outputPath.startsWith(QLatin1String("content://"), Qt::CaseInsensitive))
+            {
+                return QString();
+            }
             return QFileInfo(task.outputPath).absolutePath();
         }
     }

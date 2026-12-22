@@ -3,7 +3,10 @@
 #include "models/ConversionSettings.hpp"
 #include "models/TaskListModel.hpp"
 #include "providers/ThumbnailProvider.hpp"
+#include "utils/AndroidStorage.hpp"
 
+#include <QCommandLineOption>
+#include <QCommandLineParser>
 #include <QDebug>
 #include <QFont>
 #include <QGuiApplication>
@@ -12,7 +15,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 
-// 程序入口：初始化 Qt 6 应用、注册异步缩略图提供器与业务上下文对象并加载 QML 主界面
+// 程序入口：初始化 Qt 6 应用、注册异步缩略图提供器与业务上下文对象并按平台加载桌面或移动主界面
 int main(int argc, char* argv[])
 {
     QGuiApplication app(argc, argv);
@@ -21,13 +24,37 @@ int main(int argc, char* argv[])
     app.setOrganizationName(QStringLiteral("JHStudio"));
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/ImageConverter/resources/icons/app_icon.svg")));
 
+    // 解析启动参数（支持在桌面端通过 --mobile 预览移动端界面）
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("JHImageConverter 跨平台批量图片转换器"));
+    const QCommandLineOption mobilePreviewOption(
+        QStringLiteral("mobile"),
+        QStringLiteral("强制使用移动端触摸界面布局（便于桌面端预览调试）")
+    );
+    parser.addOption(mobilePreviewOption);
+    parser.process(app);
+
+#ifdef Q_OS_ANDROID
+    const bool useMobileUi = true;
+    // 启动时预先检测并申请 Android 图片读取权限
+    jh::AndroidStorage::requestStoragePermissions();
+#else
+    const bool useMobileUi = parser.isSet(mobilePreviewOption);
+#endif
+
     // 统一使用跨平台 Basic 控件样式，确保薄荷绿主题外观一致
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    // 配置全局默认无衬线中文字体
+    // 配置平台适配的默认无衬线字体（Android 使用系统默认中文字体）
+#ifdef Q_OS_WIN
     QFont defaultFont(QStringLiteral("Microsoft YaHei UI"));
     defaultFont.setPixelSize(13);
     app.setFont(defaultFont);
+#else
+    QFont defaultFont = app.font();
+    defaultFont.setPixelSize(useMobileUi ? 14 : 13);
+    app.setFont(defaultFont);
+#endif
 
     // 构造核心数据模型、设置模型、持久化管理器与控制器
     jh::TaskListModel taskModel;
@@ -42,10 +69,11 @@ int main(int argc, char* argv[])
     // 注册异步缩略图提供器（QML 中通过 image://thumbnail/<encodedPath> 访问）
     engine.addImageProvider(QStringLiteral("thumbnail"), new jh::ThumbnailProvider());
 
-    // 注入核心业务对象到 QML 根上下文
+    // 注入核心业务对象与界面模式标记到 QML 根上下文
     engine.rootContext()->setContextProperty(QStringLiteral("taskModel"), &taskModel);
     engine.rootContext()->setContextProperty(QStringLiteral("conversionSettings"), &conversionSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("converterController"), &converterController);
+    engine.rootContext()->setContextProperty(QStringLiteral("isMobileUi"), useMobileUi);
 
     // 监听模块加载失败事件并输出清晰中文错误
     QObject::connect(
@@ -60,8 +88,11 @@ int main(int argc, char* argv[])
         Qt::QueuedConnection
     );
 
-    qDebug() << "启动" << APP_NAME << "版本" << APP_VERSION;
-    engine.loadFromModule(QStringLiteral("ImageConverter"), QStringLiteral("Main"));
+    const QString entryComponent = useMobileUi
+        ? QStringLiteral("MobileMain")
+        : QStringLiteral("Main");
+    qDebug() << "启动" << APP_NAME << "版本" << APP_VERSION << "界面入口：" << entryComponent;
+    engine.loadFromModule(QStringLiteral("ImageConverter"), entryComponent);
 
     return app.exec();
 }

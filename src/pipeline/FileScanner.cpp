@@ -1,5 +1,6 @@
 #include "pipeline/FileScanner.hpp"
 
+#include "utils/AndroidStorage.hpp"
 #include "utils/FormatUtils.hpp"
 #include "utils/MagicSniffer.hpp"
 
@@ -163,6 +164,11 @@ QList<ConvertTask> FileScanner::scanUrls(
         {
             localPaths.append(url.toLocalFile());
         }
+        else if(url.scheme().compare(QLatin1String("content"), Qt::CaseInsensitive) == 0)
+        {
+            // Android 分区存储返回的 content:// URI 直接交给扫描逻辑处理
+            localPaths.append(url.toString());
+        }
         else if(url.isRelative() || !url.scheme().isEmpty())
         {
             const QString raw = url.toString();
@@ -187,6 +193,24 @@ QList<ConvertTask> FileScanner::scanPaths(
 
     for(const QString& rawPath : paths)
     {
+        // Android content:// URI 无法通过 QFileInfo 探测目录属性，直接按单文件检查
+        if(AndroidStorage::isContentUri(rawPath))
+        {
+            if(seenPaths.contains(rawPath))
+            {
+                continue;
+            }
+
+            ConvertTask task;
+            if(inspectImageFile(rawPath, nextTaskId, task))
+            {
+                seenPaths.insert(rawPath);
+                tasks.append(std::move(task));
+                ++nextTaskId;
+            }
+            continue;
+        }
+
         const QFileInfo info(rawPath);
         if(!info.exists())
         {
@@ -250,20 +274,43 @@ QList<ConvertTask> FileScanner::scanPaths(
     return tasks;
 }
 
-// 根据单个图片文件路径构造 ConvertTask（识别魔数、读取文件大小与图像尺寸）
+// 根据单个图片文件路径或 Android content:// URI 构造 ConvertTask（识别魔数、读取文件大小与图像尺寸）
 bool FileScanner::inspectImageFile(const QString& filePath, quint64 taskId, ConvertTask& outTask)
 {
-    const QFileInfo info(filePath);
-    if(!info.exists() || !info.isFile())
+    const bool isContent = AndroidStorage::isContentUri(filePath);
+    QString displayName;
+    qint64 fileSize = 0;
+
+    if(isContent)
     {
-        return false;
+        displayName = AndroidStorage::resolveDisplayName(filePath);
+        QFile file(filePath);
+        if(file.open(QIODevice::ReadOnly))
+        {
+            fileSize = file.size();
+            file.close();
+        }
+        else
+        {
+            return false;
+        }
+    }
+    else
+    {
+        const QFileInfo info(filePath);
+        if(!info.exists() || !info.isFile())
+        {
+            return false;
+        }
+        displayName = info.fileName();
+        fileSize = info.size();
     }
 
     // 优先通过文件魔数判断格式，失败时回退到扩展名推断
     ImageFormat format = MagicSniffer::detectFromFile(filePath);
     if(format == ImageFormat::Unknown)
     {
-        format = FormatUtils::formatFromExtension(info.suffix());
+        format = FormatUtils::formatFromExtension(QFileInfo(displayName).suffix());
     }
 
     if(format == ImageFormat::Unknown)
@@ -291,11 +338,11 @@ bool FileScanner::inspectImageFile(const QString& filePath, quint64 taskId, Conv
     outTask = ConvertTask{};
     outTask.id = taskId;
     outTask.sourcePath = filePath;
-    outTask.fileName = info.fileName();
+    outTask.fileName = displayName;
     outTask.sourceFormat = format;
     outTask.width = width;
     outTask.height = height;
-    outTask.fileSize = info.size();
+    outTask.fileSize = fileSize;
     outTask.status = TaskStatus::Pending;
     outTask.progress = 0;
 

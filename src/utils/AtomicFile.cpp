@@ -1,5 +1,7 @@
 #include "utils/AtomicFile.hpp"
 
+#include "utils/AndroidStorage.hpp"
+
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -9,15 +11,19 @@
 namespace jh::AtomicFile
 {
 
-// 读取文件全部字节到 QByteArray 中
+// 读取文件全部字节到 QByteArray 中（支持本地路径与 Android content:// URI）
 Result<QByteArray> readAllBytes(const QString& filePath)
 {
-    QFileInfo info(filePath);
-    if(!info.exists() || !info.isFile())
+    const bool isContent = AndroidStorage::isContentUri(filePath);
+    if(!isContent)
     {
-        return Result<QByteArray>::err(
-            Error::make(ErrorCode::FileNotFound, QStringLiteral("源文件不存在：%1").arg(filePath))
-        );
+        QFileInfo info(filePath);
+        if(!info.exists() || !info.isFile())
+        {
+            return Result<QByteArray>::err(
+                Error::make(ErrorCode::FileNotFound, QStringLiteral("源文件不存在：%1").arg(filePath))
+            );
+        }
     }
 
     QFile file(filePath);
@@ -107,6 +113,43 @@ Result<void> writeAllBytes(const QString& targetPath, const QByteArray& data)
         static_cast<std::size_t>(data.size())
     );
     return writeAllBytes(targetPath, view);
+}
+
+// 写入目标输出（兼容本地文件路径、Android MediaStore 与 SAF 虚拟 URI），返回实际保存路径/URI
+Result<QString> writeOutput(const QString& targetPath, std::span<const std::byte> data)
+{
+    if(targetPath.startsWith(QLatin1String(AndroidStorage::kMediaStorePrefix), Qt::CaseInsensitive))
+    {
+        const QString fileName = targetPath.mid(QString::fromLatin1(AndroidStorage::kMediaStorePrefix).size());
+        return AndroidStorage::saveToMediaStore(
+            fileName,
+            AndroidStorage::mimeTypeForFileName(fileName),
+            data
+        );
+    }
+
+    if(targetPath.startsWith(QLatin1String(AndroidStorage::kSafOutputPrefix), Qt::CaseInsensitive))
+    {
+        return AndroidStorage::saveToSafOutput(targetPath, data);
+    }
+
+    auto res = writeAllBytes(targetPath, data);
+    if(!res)
+    {
+        return Result<QString>::err(res.error());
+    }
+
+    return Result<QString>::ok(targetPath);
+}
+
+// 便捷重载：写入 QByteArray 输出并返回实际保存路径/URI
+Result<QString> writeOutput(const QString& targetPath, const QByteArray& data)
+{
+    const std::span<const std::byte> view(
+        reinterpret_cast<const std::byte*>(data.constData()),
+        static_cast<std::size_t>(data.size())
+    );
+    return writeOutput(targetPath, view);
 }
 
 } // namespace jh::AtomicFile
