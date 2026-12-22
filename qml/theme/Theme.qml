@@ -36,8 +36,8 @@ QtObject {
     readonly property color borderSubtle: "#E5ECE8"
     readonly property color borderStrong: "#D1DDD6"
 
-    // 字体与字号
-    readonly property string fontFamily: "Microsoft YaHei UI"
+    // 字体与字号（Windows 使用微软雅黑，Android 等其他平台自动回退至系统默认无衬线字体）
+    readonly property string fontFamily: Qt.platform.os === "windows" ? "Microsoft YaHei UI" : ""
     readonly property int fontTitle: 14
     readonly property int fontSection: 13
     readonly property int fontBody: 12
