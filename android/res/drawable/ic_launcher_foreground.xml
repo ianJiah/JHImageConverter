@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:scaleX="1.35"
+        android:scaleY="1.35"
+        android:translateX="10.8"
+        android:translateY="10.125">
+
+        <!-- 白色圆角相框卡片 -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillAlpha="0.96"
+            android:pathData="M19,16 H45 A5,5 0 0 1 50,21 V39 A5,5 0 0 1 45,44 H19 A5,5 0 0 1 14,39 V21 A5,5 0 0 1 19,16 Z" />
+
+        <!-- 薄荷绿太阳 -->
+        <path
+            android:fillColor="#12B886"
+            android:pathData="M24,22 A4,4 0 1 0 24,30 A4,4 0 1 0 24,22 Z" />
+
+        <!-- 浅薄荷绿山峰剪影 -->
+        <path
+            android:fillColor="#63E6BE"
+            android:pathData="M18,40 L27,30 L34,37 L39,32 L46,40 Z" />
+
+        <!-- 双向转换箭头（右） -->
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#E6FCF5"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M40,46 H50 L46.5,42.5 M50,46 L46.5,49.5" />
+
+        <!-- 双向转换箭头（左） -->
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#E6FCF5"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M24,46 H14 L17.5,49.5 M14,46 L17.5,42.5" />
+    </group>
+</vector>
