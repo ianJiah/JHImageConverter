@@ -1,6 +1,6 @@
 ﻿# Release 构建、单元测试与 Windows 便携包 / 安装程序打包脚本（MinGW 64-bit）
 param(
-    [string]$Version = "0.2.0",
+    [string]$Version = "0.3.0",
     [string]$QtDir = $(if ($env:QT_DIR) { $env:QT_DIR } else { "D:\Qt\6.12.0\mingw_64" }),
     [string]$MinGwBin = $(if ($env:MINGW_BIN) { $env:MINGW_BIN } else { "D:\Qt\Tools\mingw1310_64\bin" }),
     [string]$CMakeBin = $(if ($env:CMAKE_BIN) { $env:CMAKE_BIN } else { "D:\Qt\Tools\CMake_64\bin" }),

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(JHImageConverter
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "高性能桌面端批量图片转换器"
     LANGUAGES CXX
 )

@@ -1,8 +1,8 @@
 ; JHImageConverter Inno Setup 安装程序脚本
-; 用法：ISCC.exe /DMyAppVersion=0.2.0 /DSourceDir=... /DOutputDir=... third_party\installer\JHImageConverter.iss
+; 用法：ISCC.exe /DMyAppVersion=0.3.0 /DSourceDir=... /DOutputDir=... third_party\installer\JHImageConverter.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0"
+  #define MyAppVersion "0.3.0"
 #endif
 
 #ifndef SourceDir
