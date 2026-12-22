@@ -135,51 +135,113 @@ ApplicationWindow {
         onActivated: if (converterController.isRunning) converterController.cancelConvert()
     }
 
-    // 无边框窗口四边与四角拖拽缩放热区
+    // 无边框窗口四边与四角拖拽缩放热区（四角覆盖圆角过渡区域，便于斜向拉伸）
     readonly property int resizeMargin: 6
+    readonly property int cornerResizeMargin: 12
+    readonly property bool resizeHandlesVisible: mainWindow.visibility !== Window.Maximized
+                                                 && mainWindow.visibility !== Window.FullScreen
 
+    // 上边缘缩放热区
     MouseArea {
+        z: 100
         anchors.left: parent.left
+        anchors.leftMargin: mainWindow.cornerResizeMargin
         anchors.right: parent.right
+        anchors.rightMargin: mainWindow.cornerResizeMargin
         anchors.top: parent.top
         height: mainWindow.resizeMargin
-        visible: mainWindow.visibility !== Window.Maximized
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
         cursorShape: Qt.SizeVerCursor
         onPressed: mainWindow.startSystemResize(Qt.TopEdge)
     }
+    // 下边缘缩放热区
     MouseArea {
+        z: 100
         anchors.left: parent.left
+        anchors.leftMargin: mainWindow.cornerResizeMargin
         anchors.right: parent.right
+        anchors.rightMargin: mainWindow.cornerResizeMargin
         anchors.bottom: parent.bottom
         height: mainWindow.resizeMargin
-        visible: mainWindow.visibility !== Window.Maximized
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
         cursorShape: Qt.SizeVerCursor
         onPressed: mainWindow.startSystemResize(Qt.BottomEdge)
     }
+    // 左边缘缩放热区
     MouseArea {
+        z: 100
         anchors.top: parent.top
+        anchors.topMargin: mainWindow.cornerResizeMargin
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: mainWindow.cornerResizeMargin
         anchors.left: parent.left
         width: mainWindow.resizeMargin
-        visible: mainWindow.visibility !== Window.Maximized
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
         cursorShape: Qt.SizeHorCursor
         onPressed: mainWindow.startSystemResize(Qt.LeftEdge)
     }
+    // 右边缘缩放热区
     MouseArea {
+        z: 100
         anchors.top: parent.top
+        anchors.topMargin: mainWindow.cornerResizeMargin
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: mainWindow.cornerResizeMargin
         anchors.right: parent.right
         width: mainWindow.resizeMargin
-        visible: mainWindow.visibility !== Window.Maximized
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
         cursorShape: Qt.SizeHorCursor
         onPressed: mainWindow.startSystemResize(Qt.RightEdge)
     }
+    // 左上角斜向缩放热区
     MouseArea {
+        z: 101
+        anchors.left: parent.left
+        anchors.top: parent.top
+        width: mainWindow.cornerResizeMargin
+        height: mainWindow.cornerResizeMargin
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
+        cursorShape: Qt.SizeFDiagCursor
+        onPressed: mainWindow.startSystemResize(Qt.LeftEdge | Qt.TopEdge)
+    }
+    // 右上角斜向缩放热区
+    MouseArea {
+        z: 101
+        anchors.right: parent.right
+        anchors.top: parent.top
+        width: mainWindow.cornerResizeMargin
+        height: mainWindow.cornerResizeMargin
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
+        cursorShape: Qt.SizeBDiagCursor
+        onPressed: mainWindow.startSystemResize(Qt.RightEdge | Qt.TopEdge)
+    }
+    // 左下角斜向缩放热区
+    MouseArea {
+        z: 101
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        width: mainWindow.cornerResizeMargin
+        height: mainWindow.cornerResizeMargin
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
+        cursorShape: Qt.SizeBDiagCursor
+        onPressed: mainWindow.startSystemResize(Qt.LeftEdge | Qt.BottomEdge)
+    }
+    // 右下角斜向缩放热区
+    MouseArea {
+        z: 101
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        width: mainWindow.resizeMargin * 2
-        height: mainWindow.resizeMargin * 2
-        visible: mainWindow.visibility !== Window.Maximized
+        width: mainWindow.cornerResizeMargin
+        height: mainWindow.cornerResizeMargin
+        visible: mainWindow.resizeHandlesVisible
+        acceptedButtons: Qt.LeftButton
         cursorShape: Qt.SizeFDiagCursor
         onPressed: mainWindow.startSystemResize(Qt.RightEdge | Qt.BottomEdge)
     }
