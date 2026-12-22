@@ -4,14 +4,18 @@
 #include "async/MemoryBudget.hpp"
 #include "async/Task.hpp"
 #include "async/ThreadPool.hpp"
+#include "codec/CodecRegistry.hpp"
 #include "models/ConversionSettings.hpp"
 #include "models/TaskListModel.hpp"
+#include "pipeline/ConvertPipeline.hpp"
 
 #include <QList>
 #include <QObject>
 #include <QString>
 #include <QUrl>
 
+#include <atomic>
+#include <memory>
 #include <stop_token>
 
 namespace jh
@@ -65,7 +69,7 @@ public:
     // 设置自定义输出目录（接收 FolderDialog 返回的 URL）
     Q_INVOKABLE void setOutputDirFromUrl(const QUrl& url);
 
-    // 启动当前队列中的批量转换任务（M2 异步引擎就绪，编解码库将在 M3 阶段接入）
+    // 启动当前队列中的批量转换任务（异步协程管线）
     Q_INVOKABLE void startBatchConvert();
 
     // 取消当前转换任务
@@ -88,8 +92,27 @@ signals:
     void statusMessageChanged(const QString& message);
 
 private:
+    // 单次批量任务的共享完成计数状态
+    struct BatchState
+    {
+        int total = 0;                          // 总任务数
+        std::atomic<int> finished{0};           // 已结束任务数
+        std::atomic<int> succeeded{0};          // 成功数
+        std::atomic<int> failed{0};             // 失败数
+        std::atomic<int> skipped{0};            // 跳过数
+        std::atomic<int> cancelled{0};          // 取消数
+    };
+
     // 在 IO 线程池异步执行文件扫描的具名协程函数（避免 lambda 协程悬空捕获）
     Task<void> scanUrlsAsync(QList<QUrl> targetUrls, QSet<QString> existing, quint64 beginId);
+
+    // 执行单图转换并在结束后汇总批量进度
+    Task<void> runSingleTaskAsync(
+        ConvertTask task,
+        ConversionConfig config,
+        std::stop_token stopToken,
+        std::shared_ptr<BatchState> batchState
+    );
 
     // 更新底部状态提示文本
     void setStatusMessage(const QString& message);
@@ -99,6 +122,8 @@ private:
     ThreadPool m_computePool;                   // 计算线程池（解码/色彩/缩放/编码与槽位调度）
     IoPool m_ioPool;                            // IO 线程池（扫描/读写/原子替换）
     MemoryBudget m_memoryBudget;                // 内存背压控制器
+    CodecRegistry m_codecRegistry;              // 编解码器注册表
+    ConvertPipeline m_pipeline;                 // 单图协程转换流水线
     std::stop_source m_cancelSource;            // 批量转换取消信号源
     bool m_isRunning = false;                   // 当前是否正在转换
     bool m_isScanning = false;                  // 当前是否正在扫描文件

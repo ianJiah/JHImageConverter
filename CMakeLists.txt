@@ -40,6 +40,9 @@ option(JH_ENABLE_ZIMG "启用 zimg 高质量重采样" OFF)
 option(JH_ENABLE_EXIV2 "启用 Exiv2 元数据处理" OFF)
 option(JH_BUILD_TESTS "构建异步引擎自检测试" ON)
 
+# 自动探测并配置第三方编解码依赖（D 盘 libjpeg-turbo 与 F 盘 third_party/prebuilt）
+include(${CMAKE_CURRENT_SOURCE_DIR}/third_party/cmake/Dependencies.cmake)
+
 # 头文件列表（与 src/ 目录镜像对应）
 set(PROJECT_HEADERS
     include/core/Error.hpp
@@ -50,6 +53,10 @@ set(PROJECT_HEADERS
     include/async/ThreadPool.hpp
     include/async/IoPool.hpp
     include/async/MemoryBudget.hpp
+    include/codec/ICodec.hpp
+    include/codec/CodecRegistry.hpp
+    include/codec/BmpCodec.hpp
+    include/pipeline/ConvertPipeline.hpp
     include/pipeline/FileScanner.hpp
     include/models/TaskListModel.hpp
     include/models/ConversionSettings.hpp
@@ -68,6 +75,9 @@ set(PROJECT_SOURCES
     src/async/ThreadPool.cpp
     src/async/IoPool.cpp
     src/async/MemoryBudget.cpp
+    src/codec/CodecRegistry.cpp
+    src/codec/BmpCodec.cpp
+    src/pipeline/ConvertPipeline.cpp
     src/pipeline/FileScanner.cpp
     src/models/TaskListModel.cpp
     src/models/ConversionSettings.cpp
@@ -78,6 +88,22 @@ set(PROJECT_SOURCES
     src/utils/FormatUtils.cpp
     src/utils/MagicSniffer.cpp
 )
+
+# 按开关条件加入已接入的第三方编解码器实现
+set(CODEC_OPTIONAL_SOURCES)
+if(JH_ENABLE_JPEG)
+    list(APPEND PROJECT_HEADERS include/codec/JpegCodec.hpp)
+    list(APPEND CODEC_OPTIONAL_SOURCES src/codec/JpegCodec.cpp)
+endif()
+if(JH_ENABLE_PNG)
+    list(APPEND PROJECT_HEADERS include/codec/PngCodec.hpp)
+    list(APPEND CODEC_OPTIONAL_SOURCES src/codec/PngCodec.cpp)
+endif()
+if(JH_ENABLE_WEBP)
+    list(APPEND PROJECT_HEADERS include/codec/WebpCodec.hpp)
+    list(APPEND CODEC_OPTIONAL_SOURCES src/codec/WebpCodec.cpp)
+endif()
+list(APPEND PROJECT_SOURCES ${CODEC_OPTIONAL_SOURCES})
 
 # QML 文件列表
 set(PROJECT_QML_FILES
@@ -136,7 +162,7 @@ qt_add_qml_module(JHImageConverter
         resources/icons/app_icon.svg
 )
 
-# 链接 Qt 6 模块
+# 链接 Qt 6 模块与已启用的第三方编解码库
 target_link_libraries(JHImageConverter
     PRIVATE
         Qt6::Core
@@ -146,6 +172,7 @@ target_link_libraries(JHImageConverter
         Qt6::QuickControls2
         Qt6::Svg
 )
+jh_link_codec_dependencies(JHImageConverter)
 
 # 编译器选项配置（UTF-8 与高警告等级）
 if(MSVC)
@@ -197,4 +224,30 @@ if(JH_BUILD_TESTS)
         target_compile_options(test_async_engine PRIVATE -Wall -Wextra -Wpedantic -finput-charset=UTF-8 -fexec-charset=UTF-8)
     endif()
     add_test(NAME AsyncEngineTests COMMAND test_async_engine)
+
+    # M3 编解码与端到端协程流水线测试（BMP / JPG / PNG / WebP 互转验证）
+    add_executable(test_codecs
+        tests/test_codecs.cpp
+        src/core/ImageBuffer.cpp
+        src/async/ThreadPool.cpp
+        src/async/IoPool.cpp
+        src/async/MemoryBudget.cpp
+        src/codec/CodecRegistry.cpp
+        src/codec/BmpCodec.cpp
+        ${CODEC_OPTIONAL_SOURCES}
+        src/pipeline/ConvertPipeline.cpp
+        src/utils/AtomicFile.cpp
+        src/utils/CpuInfo.cpp
+        src/utils/FormatUtils.cpp
+        src/utils/MagicSniffer.cpp
+    )
+    target_include_directories(test_codecs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(test_codecs PRIVATE Qt6::Core)
+    jh_link_codec_dependencies(test_codecs)
+    if(MSVC)
+        target_compile_options(test_codecs PRIVATE /utf-8 /W4 /permissive-)
+    else()
+        target_compile_options(test_codecs PRIVATE -Wall -Wextra -Wpedantic -finput-charset=UTF-8 -fexec-charset=UTF-8)
+    endif()
+    add_test(NAME CodecPipelineTests COMMAND test_codecs)
 endif()

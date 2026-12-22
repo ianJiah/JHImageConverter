@@ -111,9 +111,11 @@ Rectangle {
                     }
                 }
 
-                // 分辨率与体积信息
+                // 分辨率与体积信息（完成后展示输出体积对比）
                 Text {
-                    text: root.dimensionsText + "  ·  " + root.fileSizeText
+                    text: root.outputSizeText.length > 0
+                        ? (root.dimensionsText + "  ·  " + root.fileSizeText + " → " + root.outputSizeText)
+                        : (root.dimensionsText + "  ·  " + root.fileSizeText)
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textMuted
@@ -131,7 +133,8 @@ Rectangle {
                 if (root.statusCode === 3) return Theme.primarySoft      // Completed
                 if (root.statusCode === 4) return Theme.dangerSoft       // Failed
                 if (root.statusCode === 2) return Theme.infoSoft         // Processing
-                return Theme.warningSoft                                 // Pending / Queued
+                if (root.statusCode === 5) return Theme.bgWindow         // Skipped
+                return Theme.warningSoft                                 // Pending / Queued / Cancelled
             }
 
             Text {
@@ -145,6 +148,7 @@ Rectangle {
                     if (root.statusCode === 3) return Theme.primaryText
                     if (root.statusCode === 4) return Theme.dangerText
                     if (root.statusCode === 2) return Theme.infoText
+                    if (root.statusCode === 5) return Theme.textMuted
                     return Theme.warningText
                 }
             }

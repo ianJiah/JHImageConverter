@@ -23,6 +23,7 @@ ConverterController::ConverterController(
     , m_taskModel(taskModel)
     , m_settings(settings)
     , m_memoryBudget(0, &m_computePool)
+    , m_pipeline(m_computePool, m_ioPool, m_memoryBudget, m_codecRegistry)
     , m_statusMessage(QStringLiteral("就绪 — 拖入图片或文件夹开始"))
 {
 }
@@ -36,11 +37,16 @@ QString ConverterController::appVersion() const
 // 获取异步引擎配置摘要
 QString ConverterController::engineSummary() const
 {
-    const std::size_t budgetMb = m_memoryBudget.limitBytes() / (1024ULL * 1024ULL);
-    return QStringLiteral("C++20 · %1 计算槽位 · %2 IO 线程 · %3 MB 预算")
+    QStringList names;
+    for(ImageFormat fmt : m_codecRegistry.registeredFormats())
+    {
+        names.append(FormatUtils::formatDisplayName(fmt));
+    }
+
+    return QStringLiteral("C++20 · %1 槽位 · %2 IO · 已接入: %3")
         .arg(m_computePool.threadCount())
         .arg(m_ioPool.threadCount())
-        .arg(budgetMb);
+        .arg(names.join(QStringLiteral("/")));
 }
 
 // 接收拖拽或文件选择对话框返回的 URL 列表并在 IO 线程池异步扫描导入
@@ -139,18 +145,105 @@ void ConverterController::startBatchConvert()
     }
 
     const ConversionConfig config = m_settings->currentConfig();
-    qDebug() << "收到批量转换请求，任务数：" << pendingTasks.size()
+    if(m_codecRegistry.findEncoder(config.targetFormat) == nullptr)
+    {
+        setStatusMessage(
+            QStringLiteral("暂未接入 %1 编码器，请选择 JPG / PNG / WebP / BMP。")
+                .arg(FormatUtils::formatDisplayName(config.targetFormat))
+        );
+        return;
+    }
+
+    m_isRunning = true;
+    emit runningStateChanged(true);
+
+    auto batchState = std::make_shared<BatchState>();
+    batchState->total = static_cast<int>(pendingTasks.size());
+
+    setStatusMessage(
+        QStringLiteral("正在批量转换 %1 张图片为 %2…")
+            .arg(batchState->total)
+            .arg(FormatUtils::formatDisplayName(config.targetFormat))
+    );
+    qDebug() << "开始批量转换，任务总数：" << batchState->total
              << "目标格式：" << FormatUtils::formatDisplayName(config.targetFormat)
              << "质量：" << config.quality
              << "无损：" << config.lossless;
 
-    // M2 异步引擎已就绪，编解码库将在 M3 阶段接入
-    setStatusMessage(
-        QStringLiteral("异步引擎就绪（%1 项 -> %2，Q%3）：编解码库将在 M3 阶段接入。")
-            .arg(pendingTasks.size())
-            .arg(FormatUtils::formatDisplayName(config.targetFormat))
-            .arg(config.quality)
-    );
+    const std::stop_token stopToken = m_cancelSource.get_token();
+    for(const ConvertTask& task : pendingTasks)
+    {
+        if(stopToken.stop_requested())
+        {
+            qDebug() << "检测到取消信号，停止派发新任务！";
+            break;
+        }
+
+        // 将任务提交到 C++20 协程调度管线
+        spawn(runSingleTaskAsync(task, config, stopToken, batchState));
+    }
+}
+
+// 执行单图转换并在结束后汇总批量进度
+Task<void> ConverterController::runSingleTaskAsync(
+    ConvertTask task,
+    ConversionConfig config,
+    std::stop_token stopToken,
+    std::shared_ptr<BatchState> batchState)
+{
+    TaskStatus finalStatus = TaskStatus::Failed;
+
+    auto onUpdate = [this, &finalStatus](
+        quint64 taskId,
+        TaskStatus status,
+        int progress,
+        qint64 outputSize,
+        const QString& errorMessage)
+    {
+        finalStatus = status;
+        m_taskModel->enqueueStatusUpdate(taskId, status, progress, outputSize, errorMessage);
+    };
+
+    co_await m_pipeline.processTask(std::move(task), std::move(config), stopToken, std::move(onUpdate));
+
+    switch(finalStatus)
+    {
+    case TaskStatus::Completed:
+        batchState->succeeded.fetch_add(1);
+        break;
+    case TaskStatus::Skipped:
+        batchState->skipped.fetch_add(1);
+        break;
+    case TaskStatus::Cancelled:
+        batchState->cancelled.fetch_add(1);
+        break;
+    default:
+        batchState->failed.fetch_add(1);
+        break;
+    }
+
+    const int done = batchState->finished.fetch_add(1) + 1;
+    if(done >= batchState->total)
+    {
+        QMetaObject::invokeMethod(this, [this, batchState]()
+        {
+            m_isRunning = false;
+            emit runningStateChanged(false);
+
+            const int ok = batchState->succeeded.load();
+            const int fail = batchState->failed.load();
+            const int skip = batchState->skipped.load();
+            const int cancel = batchState->cancelled.load();
+
+            QString summary = QStringLiteral("转换结束：成功 %1").arg(ok);
+            if(skip > 0) summary += QStringLiteral("，跳过 %1").arg(skip);
+            if(fail > 0) summary += QStringLiteral("，失败 %1").arg(fail);
+            if(cancel > 0) summary += QStringLiteral("，取消 %1").arg(cancel);
+
+            setStatusMessage(summary);
+            qDebug() << summary;
+        }, Qt::QueuedConnection);
+    }
 }
 
 // 取消当前转换任务
