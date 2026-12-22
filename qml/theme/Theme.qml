@@ -44,9 +44,9 @@ QtObject {
     readonly property int fontCaption: 11
 
     // 圆角与间距令牌
-    readonly property int radiusCard: 14
-    readonly property int radiusControl: 8
-    readonly property int radiusBadge: 6
-    readonly property int radiusButton: 10
+    readonly property int radiusCard: 8
+    readonly property int radiusControl: 5
+    readonly property int radiusBadge: 4
+    readonly property int radiusButton: 6
     readonly property int spacingUnit: 8
 }

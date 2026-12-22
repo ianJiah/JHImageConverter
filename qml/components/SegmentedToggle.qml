@@ -11,7 +11,7 @@ Rectangle {
     signal indexChangedByUser(int index)
 
     implicitHeight: 36
-    radius: 10
+    radius: 6
     color: Theme.bgWindow
     border.width: 1
     border.color: Theme.borderSubtle
@@ -23,7 +23,7 @@ Rectangle {
         height: root.height - 6
         y: 3
         x: 3 + root.currentIndex * width
-        radius: 7
+        radius: 4
         color: Theme.bgCard
         border.width: 1
         border.color: Theme.borderSubtle

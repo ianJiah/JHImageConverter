@@ -16,7 +16,7 @@ Item {
     Rectangle {
         id: bg
         anchors.fill: parent
-        radius: 12
+        radius: Theme.radiusCard
         color: root.isDragOver ? Theme.bgDropZoneHover : Theme.bgDropZone
 
         Behavior on color {
@@ -39,7 +39,7 @@ Item {
         onPaint: {
             var ctx = getContext("2d")
             ctx.reset()
-            var r = 12
+            var r = Theme.radiusCard
             var pad = 1.5
             var w = width - pad * 2
             var h = height - pad * 2

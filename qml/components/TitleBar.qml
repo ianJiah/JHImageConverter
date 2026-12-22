@@ -60,7 +60,7 @@ Rectangle {
 
         // 副标题与版本徽章
         Rectangle {
-            radius: 6
+            radius: Theme.radiusBadge
             color: Theme.primarySoft
             implicitWidth: badgeText.implicitWidth + 12
             implicitHeight: 20
@@ -91,7 +91,7 @@ Rectangle {
         Rectangle {
             width: 34
             height: 28
-            radius: 7
+            radius: 4
             color: minMouse.containsMouse ? Theme.borderSubtle : "transparent"
 
             Rectangle {
@@ -115,7 +115,7 @@ Rectangle {
         Rectangle {
             width: 34
             height: 28
-            radius: 7
+            radius: 4
             color: maxMouse.containsMouse ? Theme.borderSubtle : "transparent"
 
             Rectangle {
@@ -148,7 +148,7 @@ Rectangle {
         Rectangle {
             width: 34
             height: 28
-            radius: 7
+            radius: 4
             color: closeMouse.containsMouse ? Theme.dangerText : "transparent"
 
             Text {

@@ -41,7 +41,7 @@ Rectangle {
             }
 
             Rectangle {
-                radius: 10
+                radius: Theme.radiusBadge
                 color: Theme.primarySoft
                 implicitWidth: countText.implicitWidth + 14
                 implicitHeight: 20
@@ -127,7 +127,7 @@ Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     width: 56
                     height: 56
-                    radius: 16
+                    radius: 10
                     color: Theme.bgDropZone
                     border.width: 1
                     border.color: Theme.borderDropZone

@@ -22,7 +22,7 @@ Rectangle {
     required property string thumbnailUrl
 
     height: 70
-    radius: 10
+    radius: 6
     color: rowHover.hovered ? Theme.bgSubtle : Theme.bgCard
     border.width: 1
     border.color: rowHover.hovered ? Theme.borderDropZone : Theme.borderSubtle
@@ -53,7 +53,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 50
             Layout.preferredHeight: 50
-            radius: 8
+            radius: 5
             color: Theme.bgWindow
             border.width: 1
             border.color: Theme.borderSubtle
@@ -166,7 +166,7 @@ Rectangle {
             visible: rowHover.hovered
             Layout.preferredWidth: 26
             Layout.preferredHeight: 26
-            radius: 6
+            radius: 4
             color: locateMouse.containsMouse ? Theme.bgDropZone : "transparent"
 
             Text {
@@ -196,7 +196,7 @@ Rectangle {
         Rectangle {
             Layout.preferredWidth: 26
             Layout.preferredHeight: 26
-            radius: 6
+            radius: 4
             color: delMouse.containsMouse ? Theme.dangerSoft : "transparent"
 
             Text {

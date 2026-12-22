@@ -22,7 +22,7 @@ ApplicationWindow {
         id: shell
         anchors.fill: parent
         color: Theme.bgWindow
-        radius: mainWindow.visibility === Window.Maximized ? 0 : 12
+        radius: mainWindow.visibility === Window.Maximized ? 0 : 8
         border.width: mainWindow.visibility === Window.Maximized ? 0 : 1
         border.color: Theme.borderStrong
         clip: true
