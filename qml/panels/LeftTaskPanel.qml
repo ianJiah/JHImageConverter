@@ -70,6 +70,28 @@ Rectangle {
             }
 
             StyledButton {
+                visible: taskModel.failedCount > 0 && !converterController.isRunning
+                text: "重试失败"
+                variant: "secondary"
+                implicitHeight: 26
+                fontSize: Theme.fontCaption
+                onClicked: {
+                    if (taskModel.resetFailedTasks() > 0) {
+                        converterController.startBatchConvert()
+                    }
+                }
+            }
+
+            StyledButton {
+                visible: taskModel.count > 0 && taskModel.pendingCount < taskModel.count && !converterController.isRunning
+                text: "重置队列"
+                variant: "ghost"
+                implicitHeight: 26
+                fontSize: Theme.fontCaption
+                onClicked: taskModel.resetAllTasks()
+            }
+
+            StyledButton {
                 visible: taskModel.completedCount > 0
                 text: "清理已完成"
                 variant: "ghost"

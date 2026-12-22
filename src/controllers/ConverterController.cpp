@@ -151,6 +151,9 @@ QVariantMap ConverterController::formatCapabilities(int formatCode) const
             supportsLossless = true;
             supportsSpeed = true;
             supportsAlphaQuality = true;
+#ifdef JH_ENABLE_WEBPMUX
+            supportsIcc = true;
+#endif
             break;
         case ImageFormat::Avif:
             supportsQuality = true;
@@ -496,6 +499,27 @@ void ConverterController::revealInExplorer(const QString& filePath)
 #else
     QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(filePath).absolutePath()));
 #endif
+}
+
+// 打开当前输出目录（优先使用自定义输出目录，否则使用首个已完成任务输出目录）
+void ConverterController::openOutputFolder() const
+{
+    QString targetDir;
+    if(!m_settings->outputToSourceDir() && !m_settings->outputDir().isEmpty())
+    {
+        targetDir = m_settings->outputDir();
+    }
+    else
+    {
+        targetDir = m_taskModel->firstCompletedOutputDir();
+    }
+
+    if(targetDir.isEmpty() || !QDir(targetDir).exists())
+    {
+        return;
+    }
+
+    QDesktopServices::openUrl(QUrl::fromLocalFile(targetDir));
 }
 
 // 获取支持的文件对话框过滤器字符串列表

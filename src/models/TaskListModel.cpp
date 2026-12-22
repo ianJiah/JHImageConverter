@@ -3,6 +3,7 @@
 #include "utils/FormatUtils.hpp"
 
 #include <QDebug>
+#include <QFileInfo>
 #include <QMutexLocker>
 #include <QUrl>
 
@@ -231,6 +232,102 @@ void TaskListModel::clearCompleted()
     qDebug() << "已清理已完成任务，剩余任务数：" << m_tasks.size();
 }
 
+// 将所有失败任务重置为待转换状态，返回重置数量
+int TaskListModel::resetFailedTasks()
+{
+    int minRow = static_cast<int>(m_tasks.size());
+    int maxRow = -1;
+    int resetCount = 0;
+
+    for(int i = 0; i < m_tasks.size(); ++i)
+    {
+        ConvertTask& task = m_tasks[i];
+        if(task.status != TaskStatus::Failed)
+        {
+            continue;
+        }
+
+        task.status = TaskStatus::Pending;
+        task.progress = 0;
+        task.outputSize = 0;
+        task.outputPath.clear();
+        task.errorMessage.clear();
+        task.targetFormat = ImageFormat::Unknown;
+
+        minRow = std::min(minRow, i);
+        maxRow = std::max(maxRow, i);
+        ++resetCount;
+    }
+
+    if(resetCount > 0)
+    {
+        emit dataChanged(
+            index(minRow, 0),
+            index(maxRow, 0),
+            {OutputPathRole, StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole, TargetFormatNameRole}
+        );
+        emit summaryChanged();
+        qDebug() << "已重置失败任务等待重试，数量：" << resetCount;
+    }
+
+    return resetCount;
+}
+
+// 将队列中全部非待转换任务重置为待转换状态（便于换格式重新转换），返回重置数量
+int TaskListModel::resetAllTasks()
+{
+    int minRow = static_cast<int>(m_tasks.size());
+    int maxRow = -1;
+    int resetCount = 0;
+
+    for(int i = 0; i < m_tasks.size(); ++i)
+    {
+        ConvertTask& task = m_tasks[i];
+        if(task.status == TaskStatus::Pending)
+        {
+            continue;
+        }
+
+        task.status = TaskStatus::Pending;
+        task.progress = 0;
+        task.outputSize = 0;
+        task.outputPath.clear();
+        task.errorMessage.clear();
+        task.targetFormat = ImageFormat::Unknown;
+
+        minRow = std::min(minRow, i);
+        maxRow = std::max(maxRow, i);
+        ++resetCount;
+    }
+
+    if(resetCount > 0)
+    {
+        emit dataChanged(
+            index(minRow, 0),
+            index(maxRow, 0),
+            {OutputPathRole, StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole, TargetFormatNameRole}
+        );
+        emit summaryChanged();
+        qDebug() << "已重置全部任务等待重新转换，数量：" << resetCount;
+    }
+
+    return resetCount;
+}
+
+// 获取首个已完成任务的输出目录路径（为空表示无已完成任务）
+QString TaskListModel::firstCompletedOutputDir() const
+{
+    for(const ConvertTask& task : m_tasks)
+    {
+        if(task.status == TaskStatus::Completed && !task.outputPath.isEmpty())
+        {
+            return QFileInfo(task.outputPath).absolutePath();
+        }
+    }
+
+    return QString();
+}
+
 // 获取所有待转换任务快照
 QList<ConvertTask> TaskListModel::getPendingTasks() const
 {
@@ -313,6 +410,73 @@ int TaskListModel::failedCount() const
     {
         return task.status == TaskStatus::Failed;
     }));
+}
+
+// 获取已跳过任务数量
+int TaskListModel::skippedCount() const
+{
+    return static_cast<int>(std::count_if(m_tasks.cbegin(), m_tasks.cend(), [](const ConvertTask& task)
+    {
+        return task.status == TaskStatus::Skipped;
+    }));
+}
+
+// 获取全部已完成任务的源体积总和（字节）
+qint64 TaskListModel::totalInputBytes() const
+{
+    qint64 sum = 0;
+    for(const ConvertTask& task : m_tasks)
+    {
+        if(task.status == TaskStatus::Completed && task.fileSize > 0 && task.outputSize > 0)
+        {
+            sum += task.fileSize;
+        }
+    }
+
+    return sum;
+}
+
+// 获取全部已完成任务的输出体积总和（字节）
+qint64 TaskListModel::totalOutputBytes() const
+{
+    qint64 sum = 0;
+    for(const ConvertTask& task : m_tasks)
+    {
+        if(task.status == TaskStatus::Completed && task.fileSize > 0 && task.outputSize > 0)
+        {
+            sum += task.outputSize;
+        }
+    }
+
+    return sum;
+}
+
+// 获取全部已完成任务的体积变化汇总文本
+QString TaskListModel::savingsSummary() const
+{
+    const qint64 inBytes = totalInputBytes();
+    const qint64 outBytes = totalOutputBytes();
+    if(inBytes <= 0 || outBytes <= 0)
+    {
+        return QString();
+    }
+
+    const qint64 delta = inBytes - outBytes;
+    const double percent = (static_cast<double>(std::abs(delta)) / static_cast<double>(inBytes)) * 100.0;
+    if(delta > 0)
+    {
+        return QStringLiteral("节省 %1%（-%2）")
+            .arg(QString::number(percent, 'f', 1))
+            .arg(FormatUtils::formatFileSize(delta));
+    }
+    if(delta < 0)
+    {
+        return QStringLiteral("增加 %1%（+%2）")
+            .arg(QString::number(percent, 'f', 1))
+            .arg(FormatUtils::formatFileSize(-delta));
+    }
+
+    return QStringLiteral("体积基本持平");
 }
 
 // 定时器触发：批量应用挂起的状态更新并合并发送 dataChanged

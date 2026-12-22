@@ -22,6 +22,10 @@ class TaskListModel : public QAbstractListModel
     Q_PROPERTY(int pendingCount READ pendingCount NOTIFY summaryChanged)
     Q_PROPERTY(int completedCount READ completedCount NOTIFY summaryChanged)
     Q_PROPERTY(int failedCount READ failedCount NOTIFY summaryChanged)
+    Q_PROPERTY(int skippedCount READ skippedCount NOTIFY summaryChanged)
+    Q_PROPERTY(qint64 totalInputBytes READ totalInputBytes NOTIFY summaryChanged)
+    Q_PROPERTY(qint64 totalOutputBytes READ totalOutputBytes NOTIFY summaryChanged)
+    Q_PROPERTY(QString savingsSummary READ savingsSummary NOTIFY summaryChanged)
 
 public:
     // QML 角色定义
@@ -72,6 +76,15 @@ public:
     // 移除所有已完成任务
     Q_INVOKABLE void clearCompleted();
 
+    // 将所有失败任务重置为待转换状态，返回重置数量
+    Q_INVOKABLE int resetFailedTasks();
+
+    // 将队列中全部非待转换任务重置为待转换状态（便于换格式重新转换），返回重置数量
+    Q_INVOKABLE int resetAllTasks();
+
+    // 获取首个已完成任务的输出目录路径（为空表示无已完成任务）
+    QString firstCompletedOutputDir() const;
+
     // 获取所有待转换任务快照
     QList<ConvertTask> getPendingTasks() const;
 
@@ -97,6 +110,18 @@ public:
 
     // 获取失败任务数量
     int failedCount() const;
+
+    // 获取已跳过任务数量
+    int skippedCount() const;
+
+    // 获取全部已完成任务的源体积总和（字节）
+    qint64 totalInputBytes() const;
+
+    // 获取全部已完成任务的输出体积总和（字节）
+    qint64 totalOutputBytes() const;
+
+    // 获取全部已完成任务的体积变化汇总文本
+    QString savingsSummary() const;
 
 signals:
     // 任务总数发生变化

@@ -52,6 +52,16 @@ ColumnLayout {
         }
     }
 
+    StyledSwitch {
+        visible: !conversionSettings.outputToSourceDir
+        label: "保留原目录结构"
+        description: "按导入文件夹的相对子路径创建输出目录"
+        checked: conversionSettings.preserveFolderStructure
+        onToggled: function(state) {
+            conversionSettings.preserveFolderStructure = state
+        }
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: 10
@@ -118,6 +128,47 @@ ColumnLayout {
                     NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
                 }
             }
+        }
+    }
+
+    // 批量转换体积节省汇总与快捷打开输出目录
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        visible: taskModel.completedCount > 0
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 28
+            radius: Theme.radiusBadge
+            color: Theme.primarySoft
+            visible: taskModel.savingsSummary.length > 0
+
+            Text {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                text: taskModel.savingsSummary
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
+                font.weight: Font.Medium
+                color: Theme.primaryText
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            visible: taskModel.savingsSummary.length === 0
+        }
+
+        StyledButton {
+            text: "打开目录"
+            variant: "secondary"
+            implicitHeight: 28
+            fontSize: Theme.fontCaption
+            onClicked: converterController.openOutputFolder()
         }
     }
 

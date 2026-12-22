@@ -105,6 +105,9 @@ public:
     // 打开系统文件管理器定位指定文件
     Q_INVOKABLE void revealInExplorer(const QString& filePath);
 
+    // 打开当前输出目录（优先使用自定义输出目录，否则使用首个已完成任务输出目录）
+    Q_INVOKABLE void openOutputFolder() const;
+
     // 获取支持的文件对话框过滤器字符串列表
     Q_INVOKABLE QStringList nameFilters() const;
 
