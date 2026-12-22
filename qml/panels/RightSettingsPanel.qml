@@ -83,6 +83,8 @@ Rectangle {
 
                 ColorSection {
                     visible: conversionSettings.proMode
+                    opacity: conversionSettings.proMode ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 180 } }
                 }
 
                 Rectangle {
@@ -102,6 +104,8 @@ Rectangle {
 
                 MetadataSection {
                     visible: conversionSettings.proMode
+                    opacity: conversionSettings.proMode ? 1.0 : 0.0
+                    Behavior on opacity { NumberAnimation { duration: 180 } }
                 }
             }
 

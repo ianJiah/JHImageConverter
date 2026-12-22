@@ -123,4 +123,71 @@ ApplicationWindow {
         title: "选择输出目录"
         onAccepted: converterController.setOutputDirFromUrl(selectedFolder)
     }
+
+    // 常用桌面快捷键
+    Shortcut {
+        sequence: "Ctrl+O"
+        onActivated: fileDialog.open()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+O"
+        onActivated: folderDialog.open()
+    }
+    Shortcut {
+        sequence: "Ctrl+Return"
+        onActivated: if (taskModel.count > 0 && !converterController.isRunning) converterController.startBatchConvert()
+    }
+    Shortcut {
+        sequence: "Escape"
+        onActivated: if (converterController.isRunning) converterController.cancelConvert()
+    }
+
+    // 无边框窗口四边与四角拖拽缩放热区
+    readonly property int resizeMargin: 6
+
+    MouseArea {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: mainWindow.resizeMargin
+        visible: mainWindow.visibility !== Window.Maximized
+        cursorShape: Qt.SizeVerCursor
+        onPressed: mainWindow.startSystemResize(Qt.TopEdge)
+    }
+    MouseArea {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: mainWindow.resizeMargin
+        visible: mainWindow.visibility !== Window.Maximized
+        cursorShape: Qt.SizeVerCursor
+        onPressed: mainWindow.startSystemResize(Qt.BottomEdge)
+    }
+    MouseArea {
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        width: mainWindow.resizeMargin
+        visible: mainWindow.visibility !== Window.Maximized
+        cursorShape: Qt.SizeHorCursor
+        onPressed: mainWindow.startSystemResize(Qt.LeftEdge)
+    }
+    MouseArea {
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        width: mainWindow.resizeMargin
+        visible: mainWindow.visibility !== Window.Maximized
+        cursorShape: Qt.SizeHorCursor
+        onPressed: mainWindow.startSystemResize(Qt.RightEdge)
+    }
+    MouseArea {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        width: mainWindow.resizeMargin * 2
+        height: mainWindow.resizeMargin * 2
+        visible: mainWindow.visibility !== Window.Maximized
+        cursorShape: Qt.SizeFDiagCursor
+        onPressed: mainWindow.startSystemResize(Qt.RightEdge | Qt.BottomEdge)
+    }
 }

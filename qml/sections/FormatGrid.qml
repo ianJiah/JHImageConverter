@@ -1,8 +1,9 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import ImageConverter
 
-// 输出格式选择网格：8 种主流格式一键切换
+// 输出格式选择网格：8 种格式一键切换，自动标识当前构建已接入与待扩展格式
 ColumnLayout {
     id: root
 
@@ -39,14 +40,20 @@ ColumnLayout {
 
             Rectangle {
                 required property var modelData
-                readonly property bool isSelected: conversionSettings.targetFormat === modelData.code
+                readonly property bool isSupported: converterController.isFormatSupported(modelData.code)
+                readonly property bool isSelected: conversionSettings.targetFormat === modelData.code && isSupported
 
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 radius: Theme.radiusControl
-                color: isSelected ? Theme.primary : (cellHover.hovered ? Theme.bgDropZone : Theme.bgCard)
+                opacity: isSupported ? 1.0 : 0.55
+                color: isSelected
+                    ? Theme.primary
+                    : (isSupported && cellHover.hovered ? Theme.bgDropZone : (isSupported ? Theme.bgCard : Theme.bgSubtle))
                 border.width: 1
-                border.color: isSelected ? Theme.primary : (cellHover.hovered ? Theme.borderDropZone : Theme.borderSubtle)
+                border.color: isSelected
+                    ? Theme.primary
+                    : (isSupported && cellHover.hovered ? Theme.borderDropZone : Theme.borderSubtle)
 
                 Behavior on color {
                     ColorAnimation { duration: 120 }
@@ -65,13 +72,40 @@ ColumnLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontBody
                     font.weight: isSelected ? Font.DemiBold : Font.Medium
-                    color: isSelected ? Theme.textOnPrimary : (cellHover.hovered ? Theme.primaryText : Theme.textMain)
+                    color: isSelected
+                        ? Theme.textOnPrimary
+                        : (!isSupported ? Theme.textMuted : (cellHover.hovered ? Theme.primaryText : Theme.textMain))
                 }
+
+                // 未接入格式右上角小圆点指示
+                Rectangle {
+                    visible: !parent.isSupported
+                    width: 5
+                    height: 5
+                    radius: 3
+                    color: Theme.warningText
+                    opacity: 0.7
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.margins: 4
+                }
+
+                ToolTip.visible: !isSupported && cellHover.hovered
+                ToolTip.delay: 250
+                ToolTip.text: modelData.name + " 编码器待后续阶段扩展"
 
                 MouseArea {
                     anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: conversionSettings.targetFormat = modelData.code
+                    cursorShape: parent.isSupported ? Qt.PointingHandCursor : Qt.ForbiddenCursor
+                    onClicked: {
+                        if (parent.isSupported) {
+                            conversionSettings.targetFormat = modelData.code
+                        } else {
+                            converterController.notifyMessage(
+                                modelData.name + " 编解码器尚未在当前构建启用（需安装 meson / nasm 后扩展）。"
+                            )
+                        }
+                    }
                 }
             }
         }

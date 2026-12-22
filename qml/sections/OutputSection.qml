@@ -75,6 +75,52 @@ ColumnLayout {
         }
     }
 
+    // 批量转换整体进度条（运行中或本批刚结束时展示）
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: 4
+        visible: converterController.isRunning || (converterController.batchTotal > 0 && converterController.batchCompleted < converterController.batchTotal)
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            Text {
+                text: "转换进度"
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
+                color: Theme.textSecondary
+                Layout.fillWidth: true
+            }
+
+            Text {
+                text: converterController.batchCompleted + " / " + converterController.batchTotal
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
+                font.weight: Font.DemiBold
+                color: Theme.primaryText
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            height: 6
+            radius: 3
+            color: Theme.primarySoft
+            clip: true
+
+            Rectangle {
+                height: parent.height
+                width: parent.width * Math.max(0.0, Math.min(1.0, converterController.overallProgress))
+                radius: 3
+                color: Theme.primary
+
+                Behavior on width {
+                    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                }
+            }
+        }
+    }
+
     // 全宽薄荷绿主操作按钮
     StyledButton {
         Layout.fillWidth: true

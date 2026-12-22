@@ -106,6 +106,10 @@ Rectangle {
                     width: taskListView.width - (taskScrollBar.visible ? 10 : 0)
                 }
 
+                add: Transition {
+                    NumberAnimation { property: "opacity"; from: 0.0; to: 1.0; duration: 160 }
+                }
+
                 ScrollBar.vertical: ScrollBar {
                     id: taskScrollBar
                     policy: ScrollBar.AsNeeded
@@ -118,20 +122,47 @@ Rectangle {
                 visible: taskModel.count === 0
                 spacing: 8
 
+                // 清新薄荷绿矢量空态图标（替代系统 emoji）
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    width: 48
-                    height: 48
-                    radius: 14
-                    color: Theme.bgWindow
+                    width: 56
+                    height: 56
+                    radius: 16
+                    color: Theme.bgDropZone
                     border.width: 1
-                    border.color: Theme.borderSubtle
+                    border.color: Theme.borderDropZone
 
-                    Text {
+                    Canvas {
                         anchors.centerIn: parent
-                        text: "🖼"
-                        font.pixelSize: 20
-                        opacity: 0.75
+                        width: 28
+                        height: 24
+                        onPaint: {
+                            var ctx = getContext("2d")
+                            ctx.reset()
+                            ctx.strokeStyle = Theme.primary
+                            ctx.fillStyle = Theme.primarySoft
+                            ctx.lineWidth = 1.8
+                            ctx.lineJoin = "round"
+                            ctx.lineCap = "round"
+                            // 圆角相框
+                            ctx.beginPath()
+                            ctx.roundedRect(1.5, 1.5, 25, 21, 4, 4)
+                            ctx.fill()
+                            ctx.stroke()
+                            // 太阳圆点
+                            ctx.fillStyle = Theme.primary
+                            ctx.beginPath()
+                            ctx.arc(8.5, 8.2, 2.2, 0, Math.PI * 2)
+                            ctx.fill()
+                            // 山峰折线
+                            ctx.beginPath()
+                            ctx.moveTo(4, 19)
+                            ctx.lineTo(10.5, 12.2)
+                            ctx.lineTo(15.2, 16.5)
+                            ctx.lineTo(19, 13)
+                            ctx.lineTo(24, 19)
+                            ctx.stroke()
+                        }
                     }
                 }
 

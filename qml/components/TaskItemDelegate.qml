@@ -1,13 +1,15 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import ImageConverter
 
-// 单个任务列表卡片：显示异步缩略图、文件名、格式流转胶囊、尺寸体积与状态徽章
+// 单个任务列表卡片：显示异步缩略图、文件名、格式流转胶囊、尺寸体积、状态徽章与任务进度条
 Rectangle {
     id: root
 
     required property var taskId
     required property string sourcePath
+    required property string outputPath
     required property string fileName
     required property string sourceFormatName
     required property string dimensionsText
@@ -24,6 +26,7 @@ Rectangle {
     color: rowHover.hovered ? Theme.bgSubtle : Theme.bgCard
     border.width: 1
     border.color: rowHover.hovered ? Theme.borderDropZone : Theme.borderSubtle
+    clip: true
 
     Behavior on color {
         ColorAnimation { duration: 100 }
@@ -35,6 +38,10 @@ Rectangle {
     HoverHandler {
         id: rowHover
     }
+
+    ToolTip.visible: rowHover.hovered && root.errorMessage.length > 0 && (root.statusCode === 4 || root.statusCode === 5)
+    ToolTip.delay: 300
+    ToolTip.text: root.errorMessage
 
     RowLayout {
         anchors.fill: parent
@@ -154,7 +161,7 @@ Rectangle {
             }
         }
 
-        // 定位文件按钮
+        // 定位文件按钮（已完成优先定位输出文件，否则定位源文件）
         Rectangle {
             visible: rowHover.hovered
             Layout.preferredWidth: 26
@@ -169,12 +176,19 @@ Rectangle {
                 color: Theme.textSecondary
             }
 
+            ToolTip.visible: locateMouse.containsMouse
+            ToolTip.delay: 300
+            ToolTip.text: (root.statusCode === 3 && root.outputPath.length > 0) ? "在文件夹中定位输出文件" : "在文件夹中定位源文件"
+
             MouseArea {
                 id: locateMouse
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: converterController.revealInExplorer(root.sourcePath)
+                onClicked: {
+                    var target = (root.statusCode === 3 && root.outputPath.length > 0) ? root.outputPath : root.sourcePath
+                    converterController.revealInExplorer(target)
+                }
             }
         }
 
@@ -198,6 +212,26 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: taskModel.removeTask(root.taskId)
+            }
+        }
+    }
+
+    // 单任务底部进度细条（仅在处理中显示）
+    Rectangle {
+        visible: root.statusCode === 2
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 3
+        color: Theme.primarySoft
+
+        Rectangle {
+            height: parent.height
+            width: parent.width * Math.max(0.05, Math.min(1.0, root.progress / 100.0))
+            color: Theme.primary
+
+            Behavior on width {
+                NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
             }
         }
     }

@@ -43,6 +43,8 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 12
         visible: conversionSettings.proMode
+        opacity: conversionSettings.proMode ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
 
         StyledSlider {
             label: "编码速度档位"
