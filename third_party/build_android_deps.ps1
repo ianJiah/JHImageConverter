@@ -3,7 +3,7 @@ param(
     [ValidateSet("arm64-v8a", "armeabi-v7a", "x86_64")]
     [string]$Abi = "arm64-v8a",
 
-    [int]$ApiLevel = 26,
+    [int]$ApiLevel = 28,
 
     [ValidateSet("core", "advanced", "all")]
     [string]$Target = "core",

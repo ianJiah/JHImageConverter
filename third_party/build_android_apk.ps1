@@ -8,7 +8,7 @@ param(
 
     [string]$QtAndroidDir = "D:/Qt/6.12.0/android_arm64_v8a",
     [string]$QtHostDir = "D:/Qt/6.12.0/mingw_64",
-    [string]$AndroidSdk = $env:ANDROID_SDK_ROOT,
+    [string]$AndroidSdk = "D:/Android/android-sdk",
     [string]$AndroidNdk = $env:ANDROID_NDK_ROOT,
     [string]$NinjaBin = "D:/Qt/Tools/Ninja/ninja.exe",
     [int]$Jobs = [Environment]::ProcessorCount
