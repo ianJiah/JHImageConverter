@@ -104,6 +104,7 @@ void SettingsStore::load()
     if(obj.contains(QStringLiteral("keepXmp"))) m_settings->setKeepXmp(obj.value(QStringLiteral("keepXmp")).toBool());
 
     if(obj.contains(QStringLiteral("outputToSourceDir"))) m_settings->setOutputToSourceDir(obj.value(QStringLiteral("outputToSourceDir")).toBool());
+    if(obj.contains(QStringLiteral("preserveFolderStructure"))) m_settings->setPreserveFolderStructure(obj.value(QStringLiteral("preserveFolderStructure")).toBool());
     if(obj.contains(QStringLiteral("outputDir"))) m_settings->setOutputDir(obj.value(QStringLiteral("outputDir")).toString());
     if(obj.contains(QStringLiteral("conflictPolicy"))) m_settings->setConflictPolicy(obj.value(QStringLiteral("conflictPolicy")).toInt());
 
@@ -147,6 +148,7 @@ void SettingsStore::saveNow() const
     obj.insert(QStringLiteral("keepXmp"), m_settings->keepXmp());
 
     obj.insert(QStringLiteral("outputToSourceDir"), m_settings->outputToSourceDir());
+    obj.insert(QStringLiteral("preserveFolderStructure"), m_settings->preserveFolderStructure());
     obj.insert(QStringLiteral("outputDir"), m_settings->outputDir());
     obj.insert(QStringLiteral("conflictPolicy"), m_settings->conflictPolicy());
 

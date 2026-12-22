@@ -50,6 +50,7 @@ class ConversionSettings : public QObject
 
     // 输出控制参数
     Q_PROPERTY(bool outputToSourceDir READ outputToSourceDir WRITE setOutputToSourceDir NOTIFY settingsChanged)
+    Q_PROPERTY(bool preserveFolderStructure READ preserveFolderStructure WRITE setPreserveFolderStructure NOTIFY settingsChanged)
     Q_PROPERTY(QString outputDir READ outputDir WRITE setOutputDir NOTIFY settingsChanged)
     Q_PROPERTY(int conflictPolicy READ conflictPolicy WRITE setConflictPolicy NOTIFY settingsChanged)
 
@@ -133,6 +134,9 @@ public:
 
     bool outputToSourceDir() const { return m_config.outputToSourceDir; }
     void setOutputToSourceDir(bool value);
+
+    bool preserveFolderStructure() const { return m_config.preserveFolderStructure; }
+    void setPreserveFolderStructure(bool value);
 
     QString outputDir() const { return m_config.outputDir; }
     void setOutputDir(const QString& value);

@@ -141,6 +141,7 @@ struct ConversionConfig
 
     QString outputDir;                                      // 自定义输出目录（为空表示源文件同级目录）
     bool outputToSourceDir = true;                          // 是否输出到源文件同级目录
+    bool preserveFolderStructure = false;                   // 自定义输出目录时是否保留原文件夹层级结构
     ConflictPolicy conflictPolicy = ConflictPolicy::Rename; // 文件名冲突策略
 };
 
@@ -149,6 +150,7 @@ struct ConvertTask
 {
     quint64 id = 0;                                 // 全局唯一任务编号
     QString sourcePath;                             // 源文件绝对路径
+    QString relativePath;                           // 相对于导入根目录的路径（用于保留子目录结构）
     QString fileName;                               // 文件名（含扩展名）
     QString outputPath;                             // 目标输出文件路径（执行时确定）
     ImageFormat sourceFormat = ImageFormat::Unknown;// 源图片格式（优先由魔数识别）

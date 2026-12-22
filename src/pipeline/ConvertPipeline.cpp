@@ -70,7 +70,7 @@ Task<void> ConvertPipeline::processTask(
 
     // 1. 解析目标输出路径并处理重名冲突策略
     bool skipped = false;
-    const QString outputPath = resolveOutputPath(task.sourcePath, config, skipped);
+    const QString outputPath = resolveOutputPath(task.sourcePath, config, skipped, task.relativePath);
     if(skipped)
     {
         report(TaskStatus::Skipped, 100, 0, QStringLiteral("目标文件已存在，已跳过"));
@@ -291,7 +291,8 @@ Task<void> ConvertPipeline::processTask(
 QString ConvertPipeline::resolveOutputPath(
     const QString& sourcePath,
     const ConversionConfig& config,
-    bool& outSkipped)
+    bool& outSkipped,
+    const QString& relativePath)
 {
     outSkipped = false;
 
@@ -302,9 +303,22 @@ QString ConvertPipeline::resolveOutputPath(
         return QString();
     }
 
-    const QString baseDir = (!config.outputToSourceDir && !config.outputDir.isEmpty())
+    QString baseDir = (!config.outputToSourceDir && !config.outputDir.isEmpty())
         ? config.outputDir
         : srcInfo.absolutePath();
+
+    // 在自定义输出目录下按需保留导入文件夹的子目录层级
+    if(!config.outputToSourceDir &&
+       !config.outputDir.isEmpty() &&
+       config.preserveFolderStructure &&
+       !relativePath.isEmpty())
+    {
+        const QString subDir = QFileInfo(relativePath).path();
+        if(!subDir.isEmpty() && subDir != QStringLiteral(".") && !subDir.startsWith(QStringLiteral("..")))
+        {
+            baseDir = QDir(config.outputDir).filePath(subDir);
+        }
+    }
 
     const QDir dir(baseDir);
     const QString baseName = srcInfo.completeBaseName();

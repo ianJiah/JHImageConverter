@@ -49,7 +49,8 @@ public:
     static QString resolveOutputPath(
         const QString& sourcePath,
         const ConversionConfig& config,
-        bool& outSkipped
+        bool& outSkipped,
+        const QString& relativePath = QString()
     );
 
     // 估算解码后图像驻留内存字节数（用于 MemoryBudget 背压申请）

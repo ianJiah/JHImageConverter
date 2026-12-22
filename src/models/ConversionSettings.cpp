@@ -323,6 +323,18 @@ void ConversionSettings::setOutputToSourceDir(bool value)
     emit settingsChanged();
 }
 
+// 设置自定义输出目录时是否保留原文件夹层级结构
+void ConversionSettings::setPreserveFolderStructure(bool value)
+{
+    if(m_config.preserveFolderStructure == value)
+    {
+        return;
+    }
+
+    m_config.preserveFolderStructure = value;
+    emit settingsChanged();
+}
+
 // 设置自定义输出目录
 void ConversionSettings::setOutputDir(const QString& value)
 {
