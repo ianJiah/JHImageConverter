@@ -54,6 +54,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File third_party\package_release.
 
 第三方开源组件许可证文本见 [third_party/licenses/THIRD_PARTY_NOTICES.md](third_party/licenses/THIRD_PARTY_NOTICES.md)。
 
+## Android 双端支持（方案 A）
+
+项目采用**同一套 C++20 核心引擎 + 双端 UI（Windows 桌面端 / Android 移动端）**：
+- **平台适配层**：`AndroidStorage`（`content://` 读取、MediaStore 相册保存、SAF 目录输出、系统分享与权限申请）、`CpuInfo`（Android `/proc/meminfo` 读取与移动端内存背压上限）、`ImageBuffer`（`posix_memalign` 对齐分配）。
+- **移动端触摸界面**：`qml/MobileMain.qml` 与 `qml/mobile/` 组件，复用 `Theme.qml` 及核心 `sections/`，可在桌面端通过 `--mobile` 启动参数直接预览：
+
+```powershell
+.\build\debug\JHImageConverter.exe --mobile
+```
+
+- **Android APK 构建步骤**（需先通过 `D:\Qt\MaintenanceTool.exe` 安装完整的 Qt 6.12.0 `android_arm64_v8a` 组件，并配置 `ANDROID_SDK_ROOT` / `ANDROID_NDK_ROOT`）：
+
+```powershell
+# 1. 交叉编译轻量核心静态库（jpeg/zlib-ng/png/webp/tiff/lcms2；可用 -Target all 编译全部格式）
+powershell -NoProfile -ExecutionPolicy Bypass -File third_party\build_android_deps.ps1 -Abi arm64-v8a -Target core
+
+# 2. 构建并打包 APK
+powershell -NoProfile -ExecutionPolicy Bypass -File third_party\build_android_apk.ps1 -Abi arm64-v8a -BuildType Release
+```
+
 ## 文档
 
 - 详细设计文档：[docs/图片转换器详细设计文档.md](docs/图片转换器详细设计文档.md)
