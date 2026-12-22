@@ -89,13 +89,6 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                     }
-
-                    Text {
-                        text: converterController.engineSummary
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontCaption
-                        color: Theme.textMuted
-                    }
                 }
             }
         }

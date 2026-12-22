@@ -32,7 +32,6 @@ class ConverterController : public QObject
     Q_PROPERTY(bool isScanning READ isScanning NOTIFY scanningStateChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
-    Q_PROPERTY(QString engineSummary READ engineSummary CONSTANT)
     Q_PROPERTY(double overallProgress READ overallProgress NOTIFY batchProgressChanged)
     Q_PROPERTY(int batchCompleted READ batchCompleted NOTIFY batchProgressChanged)
     Q_PROPERTY(int batchTotal READ batchTotal NOTIFY batchProgressChanged)
@@ -62,9 +61,6 @@ public:
 
     // 获取应用版本号
     QString appVersion() const;
-
-    // 获取异步引擎配置摘要（用于状态栏展示）
-    QString engineSummary() const;
 
     // 获取当前批量任务整体进度（0.0 ~ 1.0）
     double overallProgress() const { return m_batchTotal > 0 ? static_cast<double>(m_batchCompleted) / m_batchTotal : 0.0; }

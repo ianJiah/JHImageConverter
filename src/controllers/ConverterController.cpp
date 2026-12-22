@@ -107,21 +107,6 @@ QString ConverterController::appVersion() const
     return QStringLiteral(APP_VERSION);
 }
 
-// 获取异步引擎配置摘要
-QString ConverterController::engineSummary() const
-{
-    QStringList names;
-    for(ImageFormat fmt : m_codecRegistry.registeredFormats())
-    {
-        names.append(FormatUtils::formatDisplayName(fmt));
-    }
-
-    return QStringLiteral("C++20 · %1 槽位 · %2 IO · 已接入: %3")
-        .arg(m_computePool.threadCount())
-        .arg(m_ioPool.threadCount())
-        .arg(names.join(QStringLiteral("/")));
-}
-
 // 查询指定输出格式在当前构建中是否已接入编码器
 bool ConverterController::isFormatSupported(int formatCode) const
 {

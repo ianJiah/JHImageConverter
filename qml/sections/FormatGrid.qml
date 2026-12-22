@@ -92,7 +92,7 @@ ColumnLayout {
 
                 ToolTip.visible: !isSupported && cellHover.hovered
                 ToolTip.delay: 250
-                ToolTip.text: modelData.name + " 编码器待后续阶段扩展"
+                ToolTip.text: "当前版本暂不支持导出 " + modelData.name
 
                 MouseArea {
                     anchors.fill: parent
@@ -102,7 +102,7 @@ ColumnLayout {
                             conversionSettings.targetFormat = modelData.code
                         } else {
                             converterController.notifyMessage(
-                                modelData.name + " 编解码器尚未在当前构建启用（需安装 meson / nasm 后扩展）。"
+                                "当前版本暂不支持导出 " + modelData.name + " 格式。"
                             )
                         }
                     }

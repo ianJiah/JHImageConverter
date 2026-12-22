@@ -91,7 +91,7 @@ Task<void> ConvertPipeline::processTask(
             TaskStatus::Failed,
             0,
             0,
-            QStringLiteral("暂未接入 %1 编码器（将在后续阶段启用）")
+            QStringLiteral("当前版本暂不支持导出为 %1 格式")
                 .arg(FormatUtils::formatDisplayName(config.targetFormat))
         );
         co_return;
