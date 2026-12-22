@@ -141,7 +141,11 @@ void testPipelineEndToEnd(const jh::CodecRegistry& registry)
         jh::ImageFormat::Bmp,
         jh::ImageFormat::Jpeg,
         jh::ImageFormat::Png,
-        jh::ImageFormat::WebP
+        jh::ImageFormat::WebP,
+        jh::ImageFormat::Tiff,
+        jh::ImageFormat::Avif,
+        jh::ImageFormat::Heic,
+        jh::ImageFormat::Jxl
     };
 
     for(jh::ImageFormat targetFmt : targets)
@@ -207,10 +211,16 @@ int main(int argc, char* argv[])
     testRoundTrip(registry, jh::ImageFormat::Png, true, true);
     testRoundTrip(registry, jh::ImageFormat::WebP, false, false);
     testRoundTrip(registry, jh::ImageFormat::WebP, true, true);
+    testRoundTrip(registry, jh::ImageFormat::Avif, false, false);
+    testRoundTrip(registry, jh::ImageFormat::Avif, true, true);
+    testRoundTrip(registry, jh::ImageFormat::Heic, false, false);
+    testRoundTrip(registry, jh::ImageFormat::Heic, true, true);
+    testRoundTrip(registry, jh::ImageFormat::Jxl, false, false);
+    testRoundTrip(registry, jh::ImageFormat::Jxl, true, true);
 
     qDebug() << "测试 2/2：ConvertPipeline 端到端异步协程转换测试";
     testPipelineEndToEnd(registry);
 
-    qDebug() << "全部 M3 编解码与流水线测试通过！";
+    qDebug() << "全部 8 格式编解码与流水线测试通过！";
     return 0;
 }

@@ -116,13 +116,12 @@ ImageFormat detectFromBytes(std::span<const std::byte> header)
             return ImageFormat::Avif;
         }
         if(matchesAscii(header, 8, "heic") || matchesAscii(header, 8, "heix") ||
-            matchesAscii(header, 8, "hevc") || matchesAscii(header, 8, "hevx") ||
-            matchesAscii(header, 8, "mif1") || matchesAscii(header, 8, "msf1"))
+            matchesAscii(header, 8, "hevc") || matchesAscii(header, 8, "hevx"))
         {
             return ImageFormat::Heic;
         }
 
-        // 部分 AVIF/HEIC 使用 mif1 作为主品牌，再在兼容品牌列表里标记 avif / heic
+        // 部分 AVIF/HEIC 使用 mif1/msf1 作为主品牌，必须优先扫描兼容品牌列表区分二者
         const std::size_t scanLimit = std::min<std::size_t>(header.size(), 64);
         for(std::size_t offset = 16; offset + 4 <= scanLimit; offset += 4)
         {
@@ -130,10 +129,16 @@ ImageFormat detectFromBytes(std::span<const std::byte> header)
             {
                 return ImageFormat::Avif;
             }
-            if(matchesAscii(header, offset, "heic") || matchesAscii(header, offset, "heix"))
+            if(matchesAscii(header, offset, "heic") || matchesAscii(header, offset, "heix") ||
+                matchesAscii(header, offset, "hevc") || matchesAscii(header, offset, "hevx"))
             {
                 return ImageFormat::Heic;
             }
+        }
+
+        if(matchesAscii(header, 8, "mif1") || matchesAscii(header, 8, "msf1"))
+        {
+            return ImageFormat::Heic;
         }
     }
 

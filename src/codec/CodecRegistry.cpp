@@ -20,6 +20,18 @@
 #include "codec/TiffCodec.hpp"
 #endif
 
+#ifdef JH_ENABLE_AVIF
+#include "codec/AvifCodec.hpp"
+#endif
+
+#ifdef JH_ENABLE_HEIC
+#include "codec/HeicCodec.hpp"
+#endif
+
+#ifdef JH_ENABLE_JXL
+#include "codec/JxlCodec.hpp"
+#endif
+
 #include <QDebug>
 
 namespace jh
@@ -45,6 +57,18 @@ CodecRegistry::CodecRegistry()
 
 #ifdef JH_ENABLE_TIFF
     registerCodec(std::make_unique<TiffCodec>());
+#endif
+
+#ifdef JH_ENABLE_AVIF
+    registerCodec(std::make_unique<AvifCodec>());
+#endif
+
+#ifdef JH_ENABLE_HEIC
+    registerCodec(std::make_unique<HeicCodec>());
+#endif
+
+#ifdef JH_ENABLE_JXL
+    registerCodec(std::make_unique<JxlCodec>());
 #endif
 
     QStringList names;

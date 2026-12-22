@@ -250,7 +250,7 @@ void ConverterController::startBatchConvert()
     if(m_codecRegistry.findEncoder(config.targetFormat) == nullptr)
     {
         setStatusMessage(
-            QStringLiteral("暂未接入 %1 编码器，请选择 JPG / PNG / WebP / TIFF / BMP。")
+            QStringLiteral("暂未接入 %1 编码器，请选择当前构建已启用的格式。")
                 .arg(FormatUtils::formatDisplayName(config.targetFormat))
         );
         return;
