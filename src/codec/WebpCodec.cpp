@@ -3,8 +3,14 @@
 #include <webp/decode.h>
 #include <webp/encode.h>
 
+#ifdef JH_ENABLE_WEBPMUX
+#include <webp/demux.h>
+#include <webp/mux.h>
+#endif
+
 #include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace jh
 {
@@ -68,6 +74,29 @@ Result<ImageBuffer> WebpCodec::decode(std::span<const std::byte> encodedBytes) c
             Error::make(ErrorCode::DecodeFailed, QStringLiteral("WebP 像素解码失败。"))
         );
     }
+
+#ifdef JH_ENABLE_WEBPMUX
+    // 提取 WebP 内嵌 ICC 色彩配置文件（ICCP chunk）
+    WebPData rawData{srcPtr, encodedBytes.size()};
+    if(WebPDemuxer* demux = WebPDemux(&rawData))
+    {
+        WebPChunkIterator chunkIter{};
+        if(WebPDemuxGetChunk(demux, "ICCP", 1, &chunkIter))
+        {
+            if(chunkIter.chunk.bytes != nullptr && chunkIter.chunk.size > 0)
+            {
+                buffer.metadata().iccProfile.resize(chunkIter.chunk.size);
+                std::memcpy(
+                    buffer.metadata().iccProfile.data(),
+                    chunkIter.chunk.bytes,
+                    chunkIter.chunk.size
+                );
+            }
+            WebPDemuxReleaseChunkIterator(&chunkIter);
+        }
+        WebPDemuxDelete(demux);
+    }
+#endif
 
     return Result<ImageBuffer>::ok(std::move(buffer));
 }
@@ -190,6 +219,39 @@ Result<QByteArray> WebpCodec::encode(
 
     QByteArray output(reinterpret_cast<const char*>(writer.mem), static_cast<qsizetype>(writer.size));
     WebPMemoryWriterClear(&writer);
+
+#ifdef JH_ENABLE_WEBPMUX
+    // 若勾选保留 ICC 且图像携带 ICC 数据，则通过 libwebpmux 写入 ICCP chunk
+    const auto& icc = buffer.metadata().iccProfile;
+    if(config.keepIcc && !icc.empty())
+    {
+        WebPData bitstream{
+            reinterpret_cast<const uint8_t*>(output.constData()),
+            static_cast<std::size_t>(output.size())
+        };
+        if(WebPMux* mux = WebPMuxCreate(&bitstream, 1))
+        {
+            WebPData iccData{
+                reinterpret_cast<const uint8_t*>(icc.data()),
+                icc.size()
+            };
+            WebPData assembled{};
+            WebPDataInit(&assembled);
+            if(WebPMuxSetChunk(mux, "ICCP", &iccData, 1) == WEBP_MUX_OK &&
+               WebPMuxAssemble(mux, &assembled) == WEBP_MUX_OK &&
+               assembled.bytes != nullptr && assembled.size > 0)
+            {
+                output = QByteArray(
+                    reinterpret_cast<const char*>(assembled.bytes),
+                    static_cast<qsizetype>(assembled.size)
+                );
+            }
+            WebPDataClear(&assembled);
+            WebPMuxDelete(mux);
+        }
+    }
+#endif
+
     return Result<QByteArray>::ok(std::move(output));
 }
 
