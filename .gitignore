@@ -1,0 +1,38 @@
+# 构建与临时目录
+build/
+build-*/
+cmake-build-*/
+out/
+
+# Qt Creator / IDE 本地配置
+.qtcreator/
+*.user
+*.user.*
+.vscode/
+.idea/
+compile_commands.json
+
+# 编译产物
+*.obj
+*.o
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.a
+*.so
+*.dylib
+*.moc
+moc_*.cpp
+qrc_*.cpp
+
+# 日志与临时文件
+*.log
+*.tmp
+*.swp
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
