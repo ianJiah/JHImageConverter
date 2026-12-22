@@ -14,6 +14,53 @@
 namespace jh
 {
 
+namespace
+{
+
+// RAII 守卫：在协程退出时自动递减在途计数并在归零时唤醒析构等待线程
+template <typename StateType>
+class InFlightGuard
+{
+public:
+    // 接管一个已在派发前递增过计数的生命周期状态
+    explicit InFlightGuard(std::shared_ptr<StateType> state) noexcept
+        : m_state(std::move(state))
+    {
+    }
+
+    InFlightGuard(const InFlightGuard&) = delete;
+    InFlightGuard& operator=(const InFlightGuard&) = delete;
+
+    // 协程帧退出前归还在途计数
+    ~InFlightGuard()
+    {
+        if(!m_state)
+        {
+            return;
+        }
+
+        bool notify = false;
+        {
+            std::lock_guard<std::mutex> lock(m_state->mutex);
+            if(m_state->inFlight > 0)
+            {
+                --m_state->inFlight;
+            }
+            notify = (m_state->inFlight == 0);
+        }
+
+        if(notify)
+        {
+            m_state->cv.notify_all();
+        }
+    }
+
+private:
+    std::shared_ptr<StateType> m_state; // 共享生命周期状态
+};
+
+} // namespace
+
 // 构造控制器并绑定任务模型与设置对象
 ConverterController::ConverterController(
     TaskListModel* taskModel,
@@ -24,8 +71,34 @@ ConverterController::ConverterController(
     , m_settings(settings)
     , m_memoryBudget(0, &m_computePool)
     , m_pipeline(m_computePool, m_ioPool, m_memoryBudget, m_codecRegistry)
+    , m_lifecycle(std::make_shared<LifecycleState>())
     , m_statusMessage(QStringLiteral("就绪 — 拖入图片或文件夹开始"))
 {
+}
+
+// 析构控制器：发出取消信号并等待全部在途后台协程安全退出，避免悬空访问
+ConverterController::~ConverterController()
+{
+    m_lifecycle->shuttingDown.store(true, std::memory_order_release);
+    m_cancelSource.request_stop();
+
+    std::unique_lock<std::mutex> lock(m_lifecycle->mutex);
+    if(m_lifecycle->inFlight > 0)
+    {
+        qDebug() << "程序正在退出，等待在途后台协程收尾，数量：" << m_lifecycle->inFlight;
+        m_lifecycle->cv.wait(lock, [this]()
+        {
+            return m_lifecycle->inFlight == 0;
+        });
+        qDebug() << "全部在途后台协程已安全退出。";
+    }
+}
+
+// 登记一个在途后台协程（在派发协程前调用）
+void ConverterController::beginInFlightTask()
+{
+    std::lock_guard<std::mutex> lock(m_lifecycle->mutex);
+    ++m_lifecycle->inFlight;
 }
 
 // 获取应用版本号
@@ -77,16 +150,33 @@ void ConverterController::addUrls(const QList<QUrl>& urls)
     setStatusMessage(QStringLiteral("正在扫描图片文件…"));
 
     // 通过具名 C++20 协程切换到 IO 线程池执行扫描，保证主界面不卡顿
-    spawn(scanUrlsAsync(urls, existingPaths, startId));
+    beginInFlightTask();
+    spawn(scanUrlsAsync(urls, existingPaths, startId, m_lifecycle));
 }
 
 // 在 IO 线程池异步执行文件扫描的具名协程函数
-Task<void> ConverterController::scanUrlsAsync(QList<QUrl> targetUrls, QSet<QString> existing, quint64 beginId)
+Task<void> ConverterController::scanUrlsAsync(
+    QList<QUrl> targetUrls,
+    QSet<QString> existing,
+    quint64 beginId,
+    std::shared_ptr<LifecycleState> lifecycle)
 {
+    InFlightGuard guard(lifecycle);
+
     co_await m_ioPool.schedule();
+
+    if(lifecycle->shuttingDown.load(std::memory_order_acquire))
+    {
+        co_return;
+    }
 
     quint64 nextId = beginId;
     QList<ConvertTask> scanned = FileScanner::scanUrls(targetUrls, existing, nextId);
+
+    if(lifecycle->shuttingDown.load(std::memory_order_acquire))
+    {
+        co_return;
+    }
 
     QMetaObject::invokeMethod(this, [this, scanned = std::move(scanned), nextId]() mutable
     {
@@ -167,9 +257,12 @@ void ConverterController::startBatchConvert()
     }
 
     m_isRunning = true;
+    m_isCancelling = false;
     emit runningStateChanged(true);
+    emit cancellingStateChanged(false);
 
     auto batchState = std::make_shared<BatchState>();
+    batchState->batchId = ++m_activeBatchId;
     batchState->total = static_cast<int>(pendingTasks.size());
     m_batchCompleted = 0;
     m_batchTotal = batchState->total;
@@ -180,7 +273,8 @@ void ConverterController::startBatchConvert()
             .arg(batchState->total)
             .arg(FormatUtils::formatDisplayName(config.targetFormat))
     );
-    qDebug() << "开始批量转换，任务总数：" << batchState->total
+    qDebug() << "开始批量转换，批次：" << batchState->batchId
+             << "任务总数：" << batchState->total
              << "目标格式：" << FormatUtils::formatDisplayName(config.targetFormat)
              << "质量：" << config.quality
              << "无损：" << config.lossless;
@@ -188,14 +282,9 @@ void ConverterController::startBatchConvert()
     const std::stop_token stopToken = m_cancelSource.get_token();
     for(const ConvertTask& task : pendingTasks)
     {
-        if(stopToken.stop_requested())
-        {
-            qDebug() << "检测到取消信号，停止派发新任务！";
-            break;
-        }
-
-        // 将任务提交到 C++20 协程调度管线
-        spawn(runSingleTaskAsync(task, config, stopToken, batchState));
+        // 将任务提交到 C++20 协程调度管线（确保 total 与实际派发数一致）
+        beginInFlightTask();
+        spawn(runSingleTaskAsync(task, config, stopToken, batchState, m_lifecycle));
     }
 }
 
@@ -204,11 +293,13 @@ Task<void> ConverterController::runSingleTaskAsync(
     ConvertTask task,
     ConversionConfig config,
     std::stop_token stopToken,
-    std::shared_ptr<BatchState> batchState)
+    std::shared_ptr<BatchState> batchState,
+    std::shared_ptr<LifecycleState> lifecycle)
 {
+    InFlightGuard guard(lifecycle);
     TaskStatus finalStatus = TaskStatus::Failed;
 
-    auto onUpdate = [this, &finalStatus](
+    auto onUpdate = [this, &finalStatus, &lifecycle](
         quint64 taskId,
         TaskStatus status,
         int progress,
@@ -217,10 +308,18 @@ Task<void> ConverterController::runSingleTaskAsync(
         const QString& outputPath)
     {
         finalStatus = status;
-        m_taskModel->enqueueStatusUpdate(taskId, status, progress, outputSize, errorMessage, outputPath);
+        if(!lifecycle->shuttingDown.load(std::memory_order_acquire))
+        {
+            m_taskModel->enqueueStatusUpdate(taskId, status, progress, outputSize, errorMessage, outputPath);
+        }
     };
 
     co_await m_pipeline.processTask(std::move(task), std::move(config), stopToken, std::move(onUpdate));
+
+    if(lifecycle->shuttingDown.load(std::memory_order_acquire))
+    {
+        co_return;
+    }
 
     switch(finalStatus)
     {
@@ -239,10 +338,16 @@ Task<void> ConverterController::runSingleTaskAsync(
     }
 
     const int done = batchState->finished.fetch_add(1) + 1;
-    QMetaObject::invokeMethod(this, [this, done, total = batchState->total]()
+    QMetaObject::invokeMethod(this, [this, done, batchState]()
     {
+        // 忽略已过期批次的延迟回调，避免覆盖新批次状态
+        if(batchState->batchId != m_activeBatchId)
+        {
+            return;
+        }
+
         m_batchCompleted = done;
-        m_batchTotal = total;
+        m_batchTotal = batchState->total;
         emit batchProgressChanged();
     }, Qt::QueuedConnection);
 
@@ -250,15 +355,28 @@ Task<void> ConverterController::runSingleTaskAsync(
     {
         QMetaObject::invokeMethod(this, [this, batchState]()
         {
+            if(batchState->batchId != m_activeBatchId)
+            {
+                return;
+            }
+
+            const bool wasCancelling = m_isCancelling;
             m_isRunning = false;
+            m_isCancelling = false;
             emit runningStateChanged(false);
+            if(wasCancelling)
+            {
+                emit cancellingStateChanged(false);
+            }
 
             const int ok = batchState->succeeded.load();
             const int fail = batchState->failed.load();
             const int skip = batchState->skipped.load();
             const int cancel = batchState->cancelled.load();
 
-            QString summary = QStringLiteral("转换结束：成功 %1").arg(ok);
+            QString summary = wasCancelling
+                ? QStringLiteral("已取消转换：成功 %1").arg(ok)
+                : QStringLiteral("转换结束：成功 %1").arg(ok);
             if(skip > 0) summary += QStringLiteral("，跳过 %1").arg(skip);
             if(fail > 0) summary += QStringLiteral("，失败 %1").arg(fail);
             if(cancel > 0) summary += QStringLiteral("，取消 %1").arg(cancel);
@@ -269,20 +387,19 @@ Task<void> ConverterController::runSingleTaskAsync(
     }
 }
 
-// 取消当前转换任务
+// 取消当前转换任务（等待在途任务实际结束后再恢复空闲状态，避免并发竞态）
 void ConverterController::cancelConvert()
 {
-    m_cancelSource.request_stop();
-
-    if(!m_isRunning)
+    if(!m_isRunning || m_isCancelling)
     {
         return;
     }
 
-    m_isRunning = false;
-    emit runningStateChanged(false);
-    setStatusMessage(QStringLiteral("已请求取消转换任务。"));
-    qDebug() << "收到取消转换请求。";
+    m_cancelSource.request_stop();
+    m_isCancelling = true;
+    emit cancellingStateChanged(true);
+    setStatusMessage(QStringLiteral("正在取消剩余转换任务，请稍候…"));
+    qDebug() << "收到取消转换请求，等待当前批次任务安全收尾。批次：" << m_activeBatchId;
 }
 
 // 打开系统文件管理器定位指定文件

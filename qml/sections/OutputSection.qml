@@ -127,12 +127,14 @@ ColumnLayout {
         Layout.preferredHeight: 42
         variant: "primary"
         fontSize: 14
-        text: converterController.isRunning
-            ? "停止转换"
-            : (taskModel.pendingCount > 0
-                ? "开始转换（" + taskModel.pendingCount + " 项）"
-                : "开始转换")
-        enabled: taskModel.count > 0 || converterController.isRunning
+        text: converterController.isCancelling
+            ? "正在取消…"
+            : (converterController.isRunning
+                ? "停止转换"
+                : (taskModel.pendingCount > 0
+                    ? "开始转换（" + taskModel.pendingCount + " 项）"
+                    : "开始转换"))
+        enabled: !converterController.isCancelling && (taskModel.count > 0 || converterController.isRunning)
         onClicked: {
             if (converterController.isRunning) {
                 converterController.cancelConvert()

@@ -268,10 +268,10 @@ void TaskListModel::enqueueStatusUpdate(
         });
     }
 
-    // 在主线程安全启动合并定时器
-    if(!m_flushTimer.isActive())
+    // 使用原子标记防抖投递到主线程启动定时器，避免工作线程直接访问非线程安全的 QTimer
+    if(!m_flushScheduled.exchange(true, std::memory_order_acq_rel))
     {
-        QMetaObject::invokeMethod(&m_flushTimer, [this]()
+        QMetaObject::invokeMethod(this, [this]()
         {
             if(!m_flushTimer.isActive())
             {
@@ -311,6 +311,9 @@ int TaskListModel::failedCount() const
 // 定时器触发：批量应用挂起的状态更新并合并发送 dataChanged
 void TaskListModel::flushPendingUpdates()
 {
+    // 在交换队列前复位投递标记，确保后续新投递一定会再次触发主线程定时器
+    m_flushScheduled.store(false, std::memory_order_release);
+
     QList<PendingUpdate> batch;
     {
         QMutexLocker locker(&m_updateMutex);

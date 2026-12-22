@@ -9,6 +9,8 @@
 #include <QSet>
 #include <QTimer>
 
+#include <atomic>
+
 namespace jh
 {
 
@@ -126,6 +128,7 @@ private:
 
     mutable QMutex m_updateMutex;           // 保护挂起更新队列的互斥锁
     QList<PendingUpdate> m_pendingUpdates;  // 后台线程投递的待合并状态更新
+    std::atomic<bool> m_flushScheduled{false}; // 是否已向主线程投递刷新调度（避免跨线程访问 QTimer）
     QTimer m_flushTimer;                    // 40ms 批量刷新定时器
 };
 
