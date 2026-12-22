@@ -1,0 +1,167 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(JHImageConverter
+    VERSION 0.1.0
+    DESCRIPTION "高性能桌面端批量图片转换器"
+    LANGUAGES CXX
+)
+
+# 强制使用 C++20 标准并关闭编译器扩展
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# 默认生成编译数据库，便于 clangd 与编辑器索引
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# 查找 Qt 6 必要组件（Quick / QuickControls2 / Svg）
+find_package(Qt6 6.5 REQUIRED COMPONENTS
+    Core
+    Gui
+    Qml
+    Quick
+    QuickControls2
+    Svg
+)
+
+# 启用 Qt 6 标准项目设置（自动处理 MOC/UIC/RCC 与 QML 策略）
+qt_standard_project_setup(REQUIRES 6.5)
+
+# 预留第三方库开关（后续阶段按需接入）
+option(JH_ENABLE_JPEG "启用 libjpeg-turbo 编解码器" OFF)
+option(JH_ENABLE_PNG "启用 libpng + zlib-ng 编解码器" OFF)
+option(JH_ENABLE_WEBP "启用 libwebp 编解码器" OFF)
+option(JH_ENABLE_AVIF "启用 libavif 编解码器" OFF)
+option(JH_ENABLE_HEIC "启用 libheif 编解码器" OFF)
+option(JH_ENABLE_JXL "启用 libjxl 编解码器" OFF)
+option(JH_ENABLE_TIFF "启用 libtiff 编解码器" OFF)
+option(JH_ENABLE_LCMS2 "启用 Little CMS 2 色彩管理" OFF)
+option(JH_ENABLE_ZIMG "启用 zimg 高质量重采样" OFF)
+option(JH_ENABLE_EXIV2 "启用 Exiv2 元数据处理" OFF)
+
+# 头文件列表（与 src/ 目录镜像对应）
+set(PROJECT_HEADERS
+    include/core/Error.hpp
+    include/core/Result.hpp
+    include/core/Types.hpp
+    include/core/ImageBuffer.hpp
+    include/pipeline/FileScanner.hpp
+    include/models/TaskListModel.hpp
+    include/models/ConversionSettings.hpp
+    include/controllers/ConverterController.hpp
+    include/providers/ThumbnailProvider.hpp
+    include/utils/FormatUtils.hpp
+    include/utils/MagicSniffer.hpp
+)
+
+# 源文件列表
+set(PROJECT_SOURCES
+    src/main.cpp
+    src/core/ImageBuffer.cpp
+    src/pipeline/FileScanner.cpp
+    src/models/TaskListModel.cpp
+    src/models/ConversionSettings.cpp
+    src/controllers/ConverterController.cpp
+    src/providers/ThumbnailProvider.cpp
+    src/utils/FormatUtils.cpp
+    src/utils/MagicSniffer.cpp
+)
+
+# QML 文件列表
+set(PROJECT_QML_FILES
+    qml/Main.qml
+    qml/theme/Theme.qml
+    qml/components/TitleBar.qml
+    qml/components/DropZone.qml
+    qml/components/TaskItemDelegate.qml
+    qml/components/SegmentedToggle.qml
+    qml/components/StyledButton.qml
+    qml/components/StyledSlider.qml
+    qml/components/StyledSwitch.qml
+    qml/components/StyledComboBox.qml
+    qml/panels/LeftTaskPanel.qml
+    qml/panels/RightSettingsPanel.qml
+    qml/sections/FormatGrid.qml
+    qml/sections/EncoderSection.qml
+    qml/sections/ColorSection.qml
+    qml/sections/ResizeSection.qml
+    qml/sections/MetadataSection.qml
+    qml/sections/OutputSection.qml
+)
+
+# 将 Theme.qml 注册为 QML 单例
+set_source_files_properties(qml/theme/Theme.qml PROPERTIES
+    QT_QML_SINGLETON_TYPE TRUE
+)
+
+# 创建主可执行程序
+qt_add_executable(JHImageConverter
+    ${PROJECT_HEADERS}
+    ${PROJECT_SOURCES}
+)
+
+# 隐藏 Release 模式控制台窗口；Debug 模式保留控制台便于查看中文日志
+if(WIN32)
+    set_target_properties(JHImageConverter PROPERTIES
+        WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>
+    )
+endif()
+
+# 头文件包含路径
+target_include_directories(JHImageConverter
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+# 注册 QML 模块（URI: ImageConverter）
+qt_add_qml_module(JHImageConverter
+    URI ImageConverter
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    QML_FILES
+        ${PROJECT_QML_FILES}
+    RESOURCES
+        resources/icons/app_icon.svg
+)
+
+# 链接 Qt 6 模块
+target_link_libraries(JHImageConverter
+    PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::Svg
+)
+
+# 编译器选项配置（UTF-8 与高警告等级）
+if(MSVC)
+    target_compile_options(JHImageConverter PRIVATE
+        /utf-8
+        /W4
+        /permissive-
+    )
+else()
+    target_compile_options(JHImageConverter PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -finput-charset=UTF-8
+        -fexec-charset=UTF-8
+    )
+endif()
+
+# 注入项目版本常量，供界面与日志使用
+target_compile_definitions(JHImageConverter PRIVATE
+    APP_NAME="JHImageConverter"
+    APP_VERSION="${PROJECT_VERSION}"
+)
+
+# Windows 下预留 windeployqt 部署目标说明
+if(WIN32)
+    find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${Qt6_DIR}/../../../bin")
+    if(WINDEPLOYQT_EXECUTABLE)
+        message(STATUS "已找到 windeployqt: ${WINDEPLOYQT_EXECUTABLE}")
+    endif()
+endif()
