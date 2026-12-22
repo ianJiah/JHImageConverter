@@ -1,7 +1,14 @@
 ﻿# 在 F 盘 third_party/prebuilt/ 下构建并安装 M4 静态第三方库（lcms2 / libtiff / expat / exiv2）
+param(
+    [string]$MinGwBin = $(if ($env:MINGW_BIN) { $env:MINGW_BIN } else { "D:\Qt\Tools\mingw1310_64\bin" }),
+    [string]$CMakeBin = $(if ($env:CMAKE_BIN) { $env:CMAKE_BIN } else { "D:\Qt\Tools\CMake_64\bin" })
+)
+
 $ErrorActionPreference = "Stop"
 
-$env:PATH = "D:\Qt\Tools\mingw1310_64\bin;D:\Qt\Tools\CMake_64\bin;" + $env:PATH
+$env:PATH = "$MinGwBin;$CMakeBin;" + $env:PATH
+$gccExe = (Join-Path $MinGwBin "gcc.exe").Replace('\', '/')
+$gxxExe = (Join-Path $MinGwBin "g++.exe").Replace('\', '/')
 
 $rootDir = $PSScriptRoot
 $depsDir = Join-Path $rootDir "deps"
@@ -13,8 +20,8 @@ New-Item -ItemType Directory -Force -Path $installDir, $buildRoot | Out-Null
 $commonArgs = @(
     "-G", "MinGW Makefiles",
     "-DCMAKE_BUILD_TYPE=Release",
-    "-DCMAKE_C_COMPILER=D:/Qt/Tools/mingw1310_64/bin/gcc.exe",
-    "-DCMAKE_CXX_COMPILER=D:/Qt/Tools/mingw1310_64/bin/g++.exe",
+    "-DCMAKE_C_COMPILER=$gccExe",
+    "-DCMAKE_CXX_COMPILER=$gxxExe",
     "-DCMAKE_INSTALL_PREFIX=$installDir",
     "-DCMAKE_PREFIX_PATH=$installDir",
     "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
