@@ -204,4 +204,159 @@ std::size_t ImageBuffer::bytesPerPixel(PixelFormat format) noexcept
     }
 }
 
+// 将 16-bit 图像缓冲安全降采样为 8-bit（若已为 8-bit 则直接移动返回，零拷贝）
+Result<ImageBuffer> ImageBuffer::to8Bit(ImageBuffer source)
+{
+    if(!source.isValid())
+    {
+        return Result<ImageBuffer>::err(
+            Error::make(ErrorCode::InvalidArgument, QStringLiteral("待转换位深的图像缓冲无效。"))
+        );
+    }
+
+    PixelFormat dstFormat = PixelFormat::Unknown;
+    int channels = 0;
+
+    switch(source.pixelFormat())
+    {
+    case PixelFormat::Gray8:
+    case PixelFormat::Rgb8:
+    case PixelFormat::Rgba8:
+        return Result<ImageBuffer>::ok(std::move(source));
+    case PixelFormat::Gray16:
+        dstFormat = PixelFormat::Gray8;
+        channels = 1;
+        break;
+    case PixelFormat::Rgb16:
+        dstFormat = PixelFormat::Rgb8;
+        channels = 3;
+        break;
+    case PixelFormat::Rgba16:
+        dstFormat = PixelFormat::Rgba8;
+        channels = 4;
+        break;
+    default:
+        return Result<ImageBuffer>::err(
+            Error::make(ErrorCode::UnsupportedFormat, QStringLiteral("当前像素格式不支持自动降采样为 8-bit。"))
+        );
+    }
+
+    auto dstRes = ImageBuffer::allocate(source.width(), source.height(), dstFormat, 8);
+    if(!dstRes)
+    {
+        return dstRes;
+    }
+
+    ImageBuffer dst = std::move(dstRes.value());
+    const int width = source.width();
+    const int height = source.height();
+    const std::size_t sampleCount = static_cast<std::size_t>(width) * static_cast<std::size_t>(channels);
+
+    for(int y = 0; y < height; ++y)
+    {
+        const auto srcSpan = source.row(y);
+        auto dstSpan = dst.mutableRow(y);
+        const std::uint16_t* srcRow = reinterpret_cast<const std::uint16_t*>(srcSpan.data());
+        unsigned char* dstRow = reinterpret_cast<unsigned char*>(dstSpan.data());
+
+        for(std::size_t i = 0; i < sampleCount; ++i)
+        {
+            // 四舍五入将 [0, 65535] 映射至 [0, 255]（257 * 255 = 65535）
+            dstRow[i] = static_cast<unsigned char>((static_cast<std::uint32_t>(srcRow[i]) + 128u) / 257u);
+        }
+    }
+
+    dst.metadata() = std::move(source.metadata());
+    return Result<ImageBuffer>::ok(std::move(dst));
+}
+
+// 按 EXIF Orientation 标签（1~8）旋转或翻转图像像素（1 或非法值直接移动返回）
+Result<ImageBuffer> ImageBuffer::applyExifOrientation(ImageBuffer source, int orientation)
+{
+    if(!source.isValid())
+    {
+        return Result<ImageBuffer>::err(
+            Error::make(ErrorCode::InvalidArgument, QStringLiteral("待执行方向校正的图像缓冲无效。"))
+        );
+    }
+
+    if(orientation <= 1 || orientation > 8)
+    {
+        return Result<ImageBuffer>::ok(std::move(source));
+    }
+
+    const std::size_t bpp = bytesPerPixel(source.pixelFormat());
+    if(bpp == 0)
+    {
+        return Result<ImageBuffer>::ok(std::move(source));
+    }
+
+    const int srcW = source.width();
+    const int srcH = source.height();
+    const bool swapsAxes = (orientation >= 5 && orientation <= 8);
+    const int dstW = swapsAxes ? srcH : srcW;
+    const int dstH = swapsAxes ? srcW : srcH;
+
+    auto dstRes = ImageBuffer::allocate(dstW, dstH, source.pixelFormat(), source.bitDepth());
+    if(!dstRes)
+    {
+        return dstRes;
+    }
+
+    ImageBuffer dst = std::move(dstRes.value());
+
+    for(int sy = 0; sy < srcH; ++sy)
+    {
+        const auto srcSpan = source.row(sy);
+        const std::byte* srcRow = srcSpan.data();
+
+        for(int sx = 0; sx < srcW; ++sx)
+        {
+            int dx = sx;
+            int dy = sy;
+
+            switch(orientation)
+            {
+            case 2: // 水平翻转
+                dx = srcW - 1 - sx;
+                dy = sy;
+                break;
+            case 3: // 旋转 180°
+                dx = srcW - 1 - sx;
+                dy = srcH - 1 - sy;
+                break;
+            case 4: // 垂直翻转
+                dx = sx;
+                dy = srcH - 1 - sy;
+                break;
+            case 5: // 转置（沿主对角线翻转）
+                dx = sy;
+                dy = sx;
+                break;
+            case 6: // 顺时针旋转 90°
+                dx = srcH - 1 - sy;
+                dy = sx;
+                break;
+            case 7: // 反对角线转置
+                dx = srcH - 1 - sy;
+                dy = srcW - 1 - sx;
+                break;
+            case 8: // 逆时针旋转 90°（顺时针 270°）
+                dx = sy;
+                dy = srcW - 1 - sx;
+                break;
+            default:
+                break;
+            }
+
+            std::byte* dstPixel = dst.mutableRow(dy).data() + static_cast<std::size_t>(dx) * bpp;
+            const std::byte* srcPixel = srcRow + static_cast<std::size_t>(sx) * bpp;
+            std::memcpy(dstPixel, srcPixel, bpp);
+        }
+    }
+
+    dst.metadata() = std::move(source.metadata());
+    return Result<ImageBuffer>::ok(std::move(dst));
+}
+
 } // namespace jh

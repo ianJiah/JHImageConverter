@@ -155,6 +155,7 @@ Result<ImageBuffer> ColorManager::transform(ImageBuffer source, const Conversion
     }
 
     cmsUInt32Number cmsFormat = 0;
+    bool hasAlpha = false;
     switch(source.pixelFormat())
     {
     case PixelFormat::Rgb8:
@@ -162,6 +163,14 @@ Result<ImageBuffer> ColorManager::transform(ImageBuffer source, const Conversion
         break;
     case PixelFormat::Rgba8:
         cmsFormat = TYPE_RGBA_8;
+        hasAlpha = true;
+        break;
+    case PixelFormat::Rgb16:
+        cmsFormat = TYPE_RGB_16;
+        break;
+    case PixelFormat::Rgba16:
+        cmsFormat = TYPE_RGBA_16;
+        hasAlpha = true;
         break;
     default:
         // 其他像素格式暂保持原样
@@ -193,7 +202,7 @@ Result<ImageBuffer> ColorManager::transform(ImageBuffer source, const Conversion
     {
         flags |= cmsFLAGS_BLACKPOINTCOMPENSATION;
     }
-    if(source.pixelFormat() == PixelFormat::Rgba8)
+    if(hasAlpha)
     {
         flags |= cmsFLAGS_COPY_ALPHA;
     }

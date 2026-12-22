@@ -118,6 +118,12 @@ public:
     // 计算指定像素格式的每像素字节数
     static std::size_t bytesPerPixel(PixelFormat format) noexcept;
 
+    // 将 16-bit 图像缓冲安全降采样为 8-bit（若已为 8-bit 则直接移动返回，零拷贝）
+    static Result<ImageBuffer> to8Bit(ImageBuffer source);
+
+    // 按 EXIF Orientation 标签（1~8）旋转或翻转图像像素（1 或非法值直接移动返回）
+    static Result<ImageBuffer> applyExifOrientation(ImageBuffer source, int orientation);
+
 private:
     std::byte* m_data = nullptr;                        // 64 字节对齐像素内存首地址
     std::size_t m_byteSize = 0;                         // 实际分配的总字节数
