@@ -1,12 +1,13 @@
-﻿# Release 构建、单元测试与 Windows 便携包打包脚本（MinGW 64-bit）
+﻿# Release 构建、单元测试与 Windows 便携包 / 安装程序打包脚本（MinGW 64-bit）
 param(
-    [string]$Version = "0.1.0",
+    [string]$Version = "0.2.0",
     [string]$QtDir = $(if ($env:QT_DIR) { $env:QT_DIR } else { "D:\Qt\6.12.0\mingw_64" }),
     [string]$MinGwBin = $(if ($env:MINGW_BIN) { $env:MINGW_BIN } else { "D:\Qt\Tools\mingw1310_64\bin" }),
     [string]$CMakeBin = $(if ($env:CMAKE_BIN) { $env:CMAKE_BIN } else { "D:\Qt\Tools\CMake_64\bin" }),
     [string]$LibJpegTurboRoot = $(if ($env:LIBJPEG_TURBO_ROOT) { $env:LIBJPEG_TURBO_ROOT } else { "D:/libjpeg-turbo-gcc64" }),
     [switch]$SkipBuild,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$SkipInstaller
 )
 
 $ErrorActionPreference = "Stop"
@@ -90,4 +91,35 @@ if (Test-Path $zipPath) {
 Compress-Archive -Path $stageDir -DestinationPath $zipPath -CompressionLevel Optimal
 
 $zipInfo = Get-Item $zipPath
-Write-Host ("打包完成：{0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB))
+Write-Host ("便携包打包完成：{0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB))
+
+if (-not $SkipInstaller) {
+    Write-Host "=== 7. 生成 Inno Setup Windows 安装程序 ==="
+    $isccCandidates = @(
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        "C:\Program Files\Inno Setup 6\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    )
+    $isccExe = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $isccExe) {
+        $cmdIscc = Get-Command iscc -ErrorAction SilentlyContinue
+        if ($cmdIscc) { $isccExe = $cmdIscc.Source }
+    }
+    if (-not $isccExe) {
+        throw "未找到 Inno Setup (ISCC.exe)，请安装 JRSoftware.InnoSetup 或使用 -SkipInstaller 跳过。"
+    }
+
+    $issScript = Join-Path $PSScriptRoot "installer\JHImageConverter.iss"
+    & $isccExe `
+        "/DMyAppVersion=$Version" `
+        "/DSourceDir=$stageDir" `
+        "/DOutputDir=$distRoot" `
+        $issScript
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup 安装程序构建失败" }
+
+    $setupPath = Join-Path $distRoot "$packageName-setup.exe"
+    if (Test-Path $setupPath) {
+        $setupInfo = Get-Item $setupPath
+        Write-Host ("安装程序打包完成：{0} ({1:N2} MB)" -f $setupInfo.FullName, ($setupInfo.Length / 1MB))
+    }
+}

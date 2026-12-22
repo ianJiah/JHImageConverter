@@ -1,5 +1,25 @@
 # 更新日志
 
+## v0.2.0
+
+### 新功能
+
+- 新增 `AVIF`（`libavif v1.2.1` + `libaom v3.12.1`）、`HEIC`（`libheif v1.19.7` + `libde265 v1.0.15` + `x265 4.0`）和 `JXL`（`libjxl v0.11.1`）三种格式的静态编解码支持，实现全部 8 种格式互转。
+- 新增 `resources/icons/app_icon.ico` 多尺寸图标与 `resources/app_icon.rc` 版本资源，并接入 Inno Setup 安装脚本，同时提供便携版 `.zip` 与 Windows 安装程序 `-setup.exe`。
+- 统一减小界面窗口外壳、卡片、按钮、控件、徽章与缩略图的边框圆角幅度，视觉更加利落。
+- 新增 `fetch_m6_deps.ps1` 与 `build_m6_deps.ps1`（Ninja + NASM 汇编加速），并补齐新增第三方库许可证与专利声明。
+
+### 修复
+
+- 修复 `MagicSniffer` 在主品牌为 `mif1`/`msf1` 时提前判定为 `HEIC`、漏判兼容品牌 `avif`/`avis` 的问题。
+- 修复 MinGW-w64 GCC 13 下 `libjxl` AVX2 32 字节栈未对齐导致的崩溃，改为保留 `SSE4`/`SSE2` SIMD 稳定运行。
+- 移除主界面右下角 `C++20 / 槽位 / 已接入` 技术摘要，精简面向用户的格式不可用提示文案。
+
+### 注意事项
+
+- 提供两种安装包：`JHImageConverter-v0.2.0-win64-setup.exe`（标准安装程序，支持桌面快捷方式与卸载）和 `JHImageConverter-v0.2.0-win64.zip`（免安装便携版，解压即用）。
+- 当前静态链接了 `Exiv2` v0.28.3（`GPL-2.0-or-later`）与 `x265` 4.0（`GPL-2.0-or-later`），第三方许可证见 `licenses/`；仓库根目录独立 `LICENSE` 将在后续版本补齐。
+
 ## v0.1.0
 
 ### 新功能

@@ -39,13 +39,15 @@ cmake --build build/debug -j
 ctest --test-dir build/debug --output-on-failure
 ```
 
-## Release 构建与 Windows 便携打包
+## Release 构建与 Windows 打包（便携包 + 安装程序）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File third_party\package_release.ps1 -Version 0.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File third_party\package_release.ps1 -Version 0.2.0
 ```
 
-可通过 `-QtDir`、`-MinGwBin`、`-CMakeBin`、`-LibJpegTurboRoot` 参数或对应环境变量指定自定义路径，产物输出至 `build/dist/JHImageConverter-v0.1.0-win64.zip`。
+可通过 `-QtDir`、`-MinGwBin`、`-CMakeBin`、`-LibJpegTurboRoot` 参数或对应环境变量指定自定义路径；产物输出至：
+- `build/dist/JHImageConverter-v0.2.0-win64.zip`（免安装便携包）
+- `build/dist/JHImageConverter-v0.2.0-win64-setup.exe`（Inno Setup 安装程序，可用 `-SkipInstaller` 跳过）
 
 ## 许可证说明
 

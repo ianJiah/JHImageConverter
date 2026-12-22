@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(JHImageConverter
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "高性能桌面端批量图片转换器"
     LANGUAGES CXX
 )
@@ -156,10 +156,17 @@ set_source_files_properties(qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
 )
 
+# Windows 下嵌入高清应用图标与版本信息资源
+set(WIN32_APP_RESOURCE)
+if(WIN32)
+    set(WIN32_APP_RESOURCE resources/app_icon.rc)
+endif()
+
 # 创建主可执行程序
 qt_add_executable(JHImageConverter
     ${PROJECT_HEADERS}
     ${PROJECT_SOURCES}
+    ${WIN32_APP_RESOURCE}
 )
 
 # 隐藏 Release 模式控制台窗口；Debug 模式保留控制台便于查看中文日志
