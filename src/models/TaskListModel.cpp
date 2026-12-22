@@ -48,6 +48,8 @@ QVariant TaskListModel::data(const QModelIndex& index, int role) const
         return QVariant::fromValue(task.id);
     case SourcePathRole:
         return task.sourcePath;
+    case OutputPathRole:
+        return task.outputPath;
     case FileNameRole:
         return task.fileName;
     case SourceFormatNameRole:
@@ -89,6 +91,7 @@ QHash<int, QByteArray> TaskListModel::roleNames() const
     return {
         {IdRole, "taskId"},
         {SourcePathRole, "sourcePath"},
+        {OutputPathRole, "outputPath"},
         {FileNameRole, "fileName"},
         {SourceFormatNameRole, "sourceFormatName"},
         {SourceFormatCodeRole, "sourceFormatCode"},
@@ -250,7 +253,8 @@ void TaskListModel::enqueueStatusUpdate(
     TaskStatus status,
     int progress,
     qint64 outputSize,
-    const QString& errorMessage)
+    const QString& errorMessage,
+    const QString& outputPath)
 {
     {
         QMutexLocker locker(&m_updateMutex);
@@ -259,7 +263,8 @@ void TaskListModel::enqueueStatusUpdate(
             status,
             std::clamp(progress, 0, 100),
             outputSize,
-            errorMessage
+            errorMessage,
+            outputPath
         });
     }
 
@@ -341,6 +346,10 @@ void TaskListModel::flushPendingUpdates()
         {
             task.outputSize = update.outputSize;
         }
+        if(!update.outputPath.isEmpty())
+        {
+            task.outputPath = update.outputPath;
+        }
         task.errorMessage = update.errorMessage;
 
         minRow = std::min(minRow, row);
@@ -352,7 +361,7 @@ void TaskListModel::flushPendingUpdates()
         emit dataChanged(
             index(minRow, 0),
             index(maxRow, 0),
-            {StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole}
+            {OutputPathRole, StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole}
         );
     }
 

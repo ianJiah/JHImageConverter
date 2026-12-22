@@ -177,7 +177,8 @@ void testPipelineEndToEnd(const jh::CodecRegistry& registry)
             jh::TaskStatus status,
             int /*progress*/,
             qint64 size,
-            const QString& /*err*/)
+            const QString& /*err*/,
+            const QString& /*outPath*/)
         {
             lastStatus = status;
             if(size > 0) outSize = size;

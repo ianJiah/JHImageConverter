@@ -64,6 +64,7 @@ set(PROJECT_HEADERS
     include/models/TaskListModel.hpp
     include/models/ConversionSettings.hpp
     include/controllers/ConverterController.hpp
+    include/controllers/SettingsStore.hpp
     include/providers/ThumbnailProvider.hpp
     include/utils/AtomicFile.hpp
     include/utils/CpuInfo.hpp
@@ -88,6 +89,7 @@ set(PROJECT_SOURCES
     src/models/TaskListModel.cpp
     src/models/ConversionSettings.cpp
     src/controllers/ConverterController.cpp
+    src/controllers/SettingsStore.cpp
     src/providers/ThumbnailProvider.cpp
     src/utils/AtomicFile.cpp
     src/utils/CpuInfo.cpp

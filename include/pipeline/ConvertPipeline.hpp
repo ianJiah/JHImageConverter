@@ -21,7 +21,8 @@ using TaskProgressCallback = std::function<void(
     TaskStatus status,
     int progress,
     qint64 outputSize,
-    const QString& errorMessage
+    const QString& errorMessage,
+    const QString& outputPath
 )>;
 
 // 单图协程转换流水线：串联内存背压、IO 异步读写、动态并发槽位与编解码器调用

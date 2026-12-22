@@ -30,6 +30,9 @@ class ConverterController : public QObject
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
     Q_PROPERTY(QString engineSummary READ engineSummary CONSTANT)
+    Q_PROPERTY(double overallProgress READ overallProgress NOTIFY batchProgressChanged)
+    Q_PROPERTY(int batchCompleted READ batchCompleted NOTIFY batchProgressChanged)
+    Q_PROPERTY(int batchTotal READ batchTotal NOTIFY batchProgressChanged)
 
 public:
     // 构造控制器并绑定任务模型与设置对象
@@ -53,6 +56,21 @@ public:
 
     // 获取异步引擎配置摘要（用于状态栏展示）
     QString engineSummary() const;
+
+    // 获取当前批量任务整体进度（0.0 ~ 1.0）
+    double overallProgress() const { return m_batchTotal > 0 ? static_cast<double>(m_batchCompleted) / m_batchTotal : 0.0; }
+
+    // 获取本批次已完成任务数
+    int batchCompleted() const { return m_batchCompleted; }
+
+    // 获取本批次任务总数
+    int batchTotal() const { return m_batchTotal; }
+
+    // 查询指定输出格式在当前构建中是否已接入编码器
+    Q_INVOKABLE bool isFormatSupported(int formatCode) const;
+
+    // 更新底部状态栏提示（供 QML 交互提示复用）
+    Q_INVOKABLE void notifyMessage(const QString& message);
 
     // 获取计算线程池引用（供后续 M3 流水线调度使用）
     ThreadPool& computePool() noexcept { return m_computePool; }
@@ -91,6 +109,9 @@ signals:
     // 底部状态提示文本变更
     void statusMessageChanged(const QString& message);
 
+    // 批量转换整体进度变更
+    void batchProgressChanged();
+
 private:
     // 单次批量任务的共享完成计数状态
     struct BatchState
@@ -127,6 +148,8 @@ private:
     std::stop_source m_cancelSource;            // 批量转换取消信号源
     bool m_isRunning = false;                   // 当前是否正在转换
     bool m_isScanning = false;                  // 当前是否正在扫描文件
+    int m_batchCompleted = 0;                   // 本批次已结束任务数
+    int m_batchTotal = 0;                       // 本批次总任务数
     quint64 m_nextTaskId = 1;                   // 递增任务编号生成器
     QString m_statusMessage;                    // 当前提示文本
 };

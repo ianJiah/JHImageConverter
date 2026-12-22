@@ -49,6 +49,18 @@ QString ConverterController::engineSummary() const
         .arg(names.join(QStringLiteral("/")));
 }
 
+// 查询指定输出格式在当前构建中是否已接入编码器
+bool ConverterController::isFormatSupported(int formatCode) const
+{
+    return m_codecRegistry.findEncoder(static_cast<ImageFormat>(formatCode)) != nullptr;
+}
+
+// 更新底部状态栏提示（供 QML 复用）
+void ConverterController::notifyMessage(const QString& message)
+{
+    setStatusMessage(message);
+}
+
 // 接收拖拽或文件选择对话框返回的 URL 列表并在 IO 线程池异步扫描导入
 void ConverterController::addUrls(const QList<QUrl>& urls)
 {
@@ -159,6 +171,9 @@ void ConverterController::startBatchConvert()
 
     auto batchState = std::make_shared<BatchState>();
     batchState->total = static_cast<int>(pendingTasks.size());
+    m_batchCompleted = 0;
+    m_batchTotal = batchState->total;
+    emit batchProgressChanged();
 
     setStatusMessage(
         QStringLiteral("正在批量转换 %1 张图片为 %2…")
@@ -198,10 +213,11 @@ Task<void> ConverterController::runSingleTaskAsync(
         TaskStatus status,
         int progress,
         qint64 outputSize,
-        const QString& errorMessage)
+        const QString& errorMessage,
+        const QString& outputPath)
     {
         finalStatus = status;
-        m_taskModel->enqueueStatusUpdate(taskId, status, progress, outputSize, errorMessage);
+        m_taskModel->enqueueStatusUpdate(taskId, status, progress, outputSize, errorMessage, outputPath);
     };
 
     co_await m_pipeline.processTask(std::move(task), std::move(config), stopToken, std::move(onUpdate));
@@ -223,6 +239,13 @@ Task<void> ConverterController::runSingleTaskAsync(
     }
 
     const int done = batchState->finished.fetch_add(1) + 1;
+    QMetaObject::invokeMethod(this, [this, done, total = batchState->total]()
+    {
+        m_batchCompleted = done;
+        m_batchTotal = total;
+        emit batchProgressChanged();
+    }, Qt::QueuedConnection);
+
     if(done >= batchState->total)
     {
         QMetaObject::invokeMethod(this, [this, batchState]()

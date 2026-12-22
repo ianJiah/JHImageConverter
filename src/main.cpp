@@ -1,4 +1,5 @@
 #include "controllers/ConverterController.hpp"
+#include "controllers/SettingsStore.hpp"
 #include "models/ConversionSettings.hpp"
 #include "models/TaskListModel.hpp"
 #include "providers/ThumbnailProvider.hpp"
@@ -28,9 +29,12 @@ int main(int argc, char* argv[])
     defaultFont.setPixelSize(13);
     app.setFont(defaultFont);
 
-    // 构造核心数据模型、设置模型与控制器
+    // 构造核心数据模型、设置模型、持久化管理器与控制器
     jh::TaskListModel taskModel;
     jh::ConversionSettings conversionSettings;
+    jh::SettingsStore settingsStore(&conversionSettings);
+    settingsStore.load();
+
     jh::ConverterController converterController(&taskModel, &conversionSettings);
 
     QQmlApplicationEngine engine;

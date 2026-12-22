@@ -50,11 +50,12 @@ Task<void> ConvertPipeline::processTask(
         TaskStatus status,
         int progress,
         qint64 outputSize = 0,
-        const QString& errorMessage = QString())
+        const QString& errorMessage = QString(),
+        const QString& resolvedOutPath = QString())
     {
         if(onUpdate)
         {
-            onUpdate(taskId, status, progress, outputSize, errorMessage);
+            onUpdate(taskId, status, progress, outputSize, errorMessage, resolvedOutPath);
         }
     };
 
@@ -244,7 +245,7 @@ Task<void> ConvertPipeline::processTask(
     memoryLease.release();
 
     qDebug() << "转换完成：" << task.fileName << "->" << outputPath << "输出大小：" << outputSize;
-    report(TaskStatus::Completed, 100, outputSize);
+    report(TaskStatus::Completed, 100, outputSize, QString(), outputPath);
 }
 
 // 根据源路径与输出设置计算最终目标路径

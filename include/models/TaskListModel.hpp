@@ -27,6 +27,7 @@ public:
     {
         IdRole = Qt::UserRole + 1,
         SourcePathRole,
+        OutputPathRole,
         FileNameRole,
         SourceFormatNameRole,
         SourceFormatCodeRole,
@@ -80,7 +81,8 @@ public:
         TaskStatus status,
         int progress = 0,
         qint64 outputSize = 0,
-        const QString& errorMessage = QString()
+        const QString& errorMessage = QString(),
+        const QString& outputPath = QString()
     );
 
     // 获取待转换任务数量
@@ -112,6 +114,7 @@ private:
         int progress = 0;           // 新进度百分比
         qint64 outputSize = 0;      // 输出文件字节数
         QString errorMessage;       // 错误说明（如有）
+        QString outputPath;         // 输出文件绝对路径（完成后更新）
     };
 
     // 重建 taskId -> row 行号映射表
