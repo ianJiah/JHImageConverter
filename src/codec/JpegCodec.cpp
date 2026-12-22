@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 namespace jh
 {
@@ -146,6 +147,9 @@ Result<QByteArray> JpegCodec::encode(
 
     int tjFormat = TJPF_RGB;
     int subsampling = toTjSubsampling(config.chroma);
+    std::vector<unsigned char> flattenedRgb;
+    const unsigned char* srcPtr = reinterpret_cast<const unsigned char*>(buffer.bytes().data());
+    int srcPitch = static_cast<int>(buffer.stride());
 
     switch(buffer.pixelFormat())
     {
@@ -157,9 +161,38 @@ Result<QByteArray> JpegCodec::encode(
         tjFormat = TJPF_RGB;
         break;
     case PixelFormat::Rgba8:
-        // 直接跳过 Alpha 字节编码，避免额外分配 RGB 中间缓冲
-        tjFormat = TJPF_RGBX;
-        break;
+        {
+            // 按纯白背景（#FFFFFF）执行 Alpha 合成，避免透明 PNG/WebP 转 JPG 时透明区域变黑或出现脏色
+            const int width = buffer.width();
+            const int height = buffer.height();
+            const std::size_t rgbStride = static_cast<std::size_t>(width) * 3ULL;
+            flattenedRgb.resize(rgbStride * static_cast<std::size_t>(height));
+
+            for(int y = 0; y < height; ++y)
+            {
+                const auto srcSpan = buffer.row(y);
+                const unsigned char* srcRow = reinterpret_cast<const unsigned char*>(srcSpan.data());
+                unsigned char* dstRow = flattenedRgb.data() + static_cast<std::size_t>(y) * rgbStride;
+
+                for(int x = 0; x < width; ++x)
+                {
+                    const unsigned int r = srcRow[x * 4 + 0];
+                    const unsigned int g = srcRow[x * 4 + 1];
+                    const unsigned int b = srcRow[x * 4 + 2];
+                    const unsigned int a = srcRow[x * 4 + 3];
+                    const unsigned int invA = 255u - a;
+
+                    dstRow[x * 3 + 0] = static_cast<unsigned char>((r * a + 255u * invA + 127u) / 255u);
+                    dstRow[x * 3 + 1] = static_cast<unsigned char>((g * a + 255u * invA + 127u) / 255u);
+                    dstRow[x * 3 + 2] = static_cast<unsigned char>((b * a + 255u * invA + 127u) / 255u);
+                }
+            }
+
+            tjFormat = TJPF_RGB;
+            srcPtr = flattenedRgb.data();
+            srcPitch = static_cast<int>(rgbStride);
+            break;
+        }
     default:
         return Result<QByteArray>::err(
             Error::make(ErrorCode::UnsupportedFormat, QStringLiteral("JPEG 编码器当前仅支持 8-bit Gray/RGB/RGBA 输入。"))
@@ -192,13 +225,12 @@ Result<QByteArray> JpegCodec::encode(
 
     unsigned char* rawJpeg = nullptr;
     std::size_t jpegSize = 0;
-    const unsigned char* srcPtr = reinterpret_cast<const unsigned char*>(buffer.bytes().data());
 
     if(tj3Compress8(
            handle.get(),
            srcPtr,
            buffer.width(),
-           static_cast<int>(buffer.stride()),
+           srcPitch,
            buffer.height(),
            tjFormat,
            &rawJpeg,
