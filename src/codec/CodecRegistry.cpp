@@ -16,6 +16,10 @@
 #include "codec/WebpCodec.hpp"
 #endif
 
+#ifdef JH_ENABLE_TIFF
+#include "codec/TiffCodec.hpp"
+#endif
+
 #include <QDebug>
 
 namespace jh
@@ -37,6 +41,10 @@ CodecRegistry::CodecRegistry()
 
 #ifdef JH_ENABLE_WEBP
     registerCodec(std::make_unique<WebpCodec>());
+#endif
+
+#ifdef JH_ENABLE_TIFF
+    registerCodec(std::make_unique<TiffCodec>());
 #endif
 
     QStringList names;
