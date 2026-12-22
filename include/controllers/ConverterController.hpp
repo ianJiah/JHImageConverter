@@ -1,13 +1,18 @@
 #pragma once
 
+#include "async/IoPool.hpp"
+#include "async/MemoryBudget.hpp"
+#include "async/Task.hpp"
+#include "async/ThreadPool.hpp"
 #include "models/ConversionSettings.hpp"
 #include "models/TaskListModel.hpp"
 
 #include <QList>
 #include <QObject>
 #include <QString>
-#include <QThreadPool>
 #include <QUrl>
+
+#include <stop_token>
 
 namespace jh
 {
@@ -20,6 +25,7 @@ class ConverterController : public QObject
     Q_PROPERTY(bool isScanning READ isScanning NOTIFY scanningStateChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString appVersion READ appVersion CONSTANT)
+    Q_PROPERTY(QString engineSummary READ engineSummary CONSTANT)
 
 public:
     // 构造控制器并绑定任务模型与设置对象
@@ -41,13 +47,25 @@ public:
     // 获取应用版本号
     QString appVersion() const;
 
+    // 获取异步引擎配置摘要（用于状态栏展示）
+    QString engineSummary() const;
+
+    // 获取计算线程池引用（供后续 M3 流水线调度使用）
+    ThreadPool& computePool() noexcept { return m_computePool; }
+
+    // 获取 IO 线程池引用
+    IoPool& ioPool() noexcept { return m_ioPool; }
+
+    // 获取内存背压控制器引用
+    MemoryBudget& memoryBudget() noexcept { return m_memoryBudget; }
+
     // 接收拖拽或文件选择对话框返回的 URL 列表并在后台线程扫描导入
     Q_INVOKABLE void addUrls(const QList<QUrl>& urls);
 
     // 设置自定义输出目录（接收 FolderDialog 返回的 URL）
     Q_INVOKABLE void setOutputDirFromUrl(const QUrl& url);
 
-    // 启动当前队列中的批量转换任务（M1 基础骨架阶段仅校验参数并提示后续接入）
+    // 启动当前队列中的批量转换任务（M2 异步引擎就绪，编解码库将在 M3 阶段接入）
     Q_INVOKABLE void startBatchConvert();
 
     // 取消当前转换任务
@@ -70,12 +88,18 @@ signals:
     void statusMessageChanged(const QString& message);
 
 private:
+    // 在 IO 线程池异步执行文件扫描的具名协程函数（避免 lambda 协程悬空捕获）
+    Task<void> scanUrlsAsync(QList<QUrl> targetUrls, QSet<QString> existing, quint64 beginId);
+
     // 更新底部状态提示文本
     void setStatusMessage(const QString& message);
 
     TaskListModel* m_taskModel = nullptr;       // 任务队列数据模型
     ConversionSettings* m_settings = nullptr;   // 转换参数设置对象
-    QThreadPool m_scanPool;                     // 文件扫描专用线程池（避免阻塞 UI 线程）
+    ThreadPool m_computePool;                   // 计算线程池（解码/色彩/缩放/编码与槽位调度）
+    IoPool m_ioPool;                            // IO 线程池（扫描/读写/原子替换）
+    MemoryBudget m_memoryBudget;                // 内存背压控制器
+    std::stop_source m_cancelSource;            // 批量转换取消信号源
     bool m_isRunning = false;                   // 当前是否正在转换
     bool m_isScanning = false;                  // 当前是否正在扫描文件
     quint64 m_nextTaskId = 1;                   // 递增任务编号生成器

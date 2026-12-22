@@ -91,7 +91,7 @@ ApplicationWindow {
                     }
 
                     Text {
-                        text: "C++20 · Qt 6 · M1 骨架"
+                        text: converterController.engineSummary
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontCaption
                         color: Theme.textMuted

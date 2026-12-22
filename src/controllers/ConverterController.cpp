@@ -1,5 +1,6 @@
 #include "controllers/ConverterController.hpp"
 
+#include "async/Task.hpp"
 #include "pipeline/FileScanner.hpp"
 #include "utils/FormatUtils.hpp"
 
@@ -21,9 +22,9 @@ ConverterController::ConverterController(
     : QObject(parent)
     , m_taskModel(taskModel)
     , m_settings(settings)
+    , m_memoryBudget(0, &m_computePool)
     , m_statusMessage(QStringLiteral("就绪 — 拖入图片或文件夹开始"))
 {
-    m_scanPool.setMaxThreadCount(2);
 }
 
 // 获取应用版本号
@@ -32,7 +33,17 @@ QString ConverterController::appVersion() const
     return QStringLiteral(APP_VERSION);
 }
 
-// 接收拖拽或文件选择对话框返回的 URL 列表并在后台线程扫描导入
+// 获取异步引擎配置摘要
+QString ConverterController::engineSummary() const
+{
+    const std::size_t budgetMb = m_memoryBudget.limitBytes() / (1024ULL * 1024ULL);
+    return QStringLiteral("C++20 · %1 计算槽位 · %2 IO 线程 · %3 MB 预算")
+        .arg(m_computePool.threadCount())
+        .arg(m_ioPool.threadCount())
+        .arg(budgetMb);
+}
+
+// 接收拖拽或文件选择对话框返回的 URL 列表并在 IO 线程池异步扫描导入
 void ConverterController::addUrls(const QList<QUrl>& urls)
 {
     if(urls.isEmpty())
@@ -47,37 +58,42 @@ void ConverterController::addUrls(const QList<QUrl>& urls)
     emit scanningStateChanged(true);
     setStatusMessage(QStringLiteral("正在扫描图片文件…"));
 
-    // 在后台扫描线程中展开文件夹并读取魔数/尺寸信息，保证主界面不卡顿
-    m_scanPool.start([this, urls, existingPaths, startId]()
+    // 通过具名 C++20 协程切换到 IO 线程池执行扫描，保证主界面不卡顿
+    spawn(scanUrlsAsync(urls, existingPaths, startId));
+}
+
+// 在 IO 线程池异步执行文件扫描的具名协程函数
+Task<void> ConverterController::scanUrlsAsync(QList<QUrl> targetUrls, QSet<QString> existing, quint64 beginId)
+{
+    co_await m_ioPool.schedule();
+
+    quint64 nextId = beginId;
+    QList<ConvertTask> scanned = FileScanner::scanUrls(targetUrls, existing, nextId);
+
+    QMetaObject::invokeMethod(this, [this, scanned = std::move(scanned), nextId]() mutable
     {
-        quint64 nextId = startId;
-        QList<ConvertTask> scanned = FileScanner::scanUrls(urls, existingPaths, nextId);
-
-        QMetaObject::invokeMethod(this, [this, scanned = std::move(scanned), nextId]() mutable
+        if(nextId > m_nextTaskId)
         {
-            if(nextId > m_nextTaskId)
-            {
-                m_nextTaskId = nextId;
-            }
+            m_nextTaskId = nextId;
+        }
 
-            const int addedCount = static_cast<int>(scanned.size());
-            m_taskModel->appendTasks(std::move(scanned));
+        const int addedCount = static_cast<int>(scanned.size());
+        m_taskModel->appendTasks(std::move(scanned));
 
-            m_isScanning = false;
-            emit scanningStateChanged(false);
+        m_isScanning = false;
+        emit scanningStateChanged(false);
 
-            if(addedCount > 0)
-            {
-                setStatusMessage(QStringLiteral("已添加 %1 张图片，当前共 %2 项。")
-                    .arg(addedCount)
-                    .arg(m_taskModel->rowCount()));
-            }
-            else
-            {
-                setStatusMessage(QStringLiteral("未发现新的支持格式图片（或已在列表中）。"));
-            }
-        }, Qt::QueuedConnection);
-    });
+        if(addedCount > 0)
+        {
+            setStatusMessage(QStringLiteral("已添加 %1 张图片，当前共 %2 项。")
+                .arg(addedCount)
+                .arg(m_taskModel->rowCount()));
+        }
+        else
+        {
+            setStatusMessage(QStringLiteral("未发现新的支持格式图片（或已在列表中）。"));
+        }
+    }, Qt::QueuedConnection);
 }
 
 // 设置自定义输出目录
@@ -110,6 +126,9 @@ void ConverterController::startBatchConvert()
         return;
     }
 
+    // 重置取消信号源
+    m_cancelSource = std::stop_source{};
+
     // 获取待转换任务列表
     const QList<ConvertTask> pendingTasks = m_taskModel->getPendingTasks();
     if(pendingTasks.isEmpty())
@@ -125,9 +144,9 @@ void ConverterController::startBatchConvert()
              << "质量：" << config.quality
              << "无损：" << config.lossless;
 
-    // M1 基础骨架尚未接入第三方编解码库，给出清晰提示而非伪造转换结果
+    // M2 异步引擎已就绪，编解码库将在 M3 阶段接入
     setStatusMessage(
-        QStringLiteral("骨架已就绪（%1 项 -> %2，Q%3）：编解码引擎将在 M2/M3 阶段接入。")
+        QStringLiteral("异步引擎就绪（%1 项 -> %2，Q%3）：编解码库将在 M3 阶段接入。")
             .arg(pendingTasks.size())
             .arg(FormatUtils::formatDisplayName(config.targetFormat))
             .arg(config.quality)
@@ -137,6 +156,8 @@ void ConverterController::startBatchConvert()
 // 取消当前转换任务
 void ConverterController::cancelConvert()
 {
+    m_cancelSource.request_stop();
+
     if(!m_isRunning)
     {
         return;

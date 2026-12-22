@@ -38,6 +38,7 @@ option(JH_ENABLE_TIFF "启用 libtiff 编解码器" OFF)
 option(JH_ENABLE_LCMS2 "启用 Little CMS 2 色彩管理" OFF)
 option(JH_ENABLE_ZIMG "启用 zimg 高质量重采样" OFF)
 option(JH_ENABLE_EXIV2 "启用 Exiv2 元数据处理" OFF)
+option(JH_BUILD_TESTS "构建异步引擎自检测试" ON)
 
 # 头文件列表（与 src/ 目录镜像对应）
 set(PROJECT_HEADERS
@@ -45,11 +46,17 @@ set(PROJECT_HEADERS
     include/core/Result.hpp
     include/core/Types.hpp
     include/core/ImageBuffer.hpp
+    include/async/Task.hpp
+    include/async/ThreadPool.hpp
+    include/async/IoPool.hpp
+    include/async/MemoryBudget.hpp
     include/pipeline/FileScanner.hpp
     include/models/TaskListModel.hpp
     include/models/ConversionSettings.hpp
     include/controllers/ConverterController.hpp
     include/providers/ThumbnailProvider.hpp
+    include/utils/AtomicFile.hpp
+    include/utils/CpuInfo.hpp
     include/utils/FormatUtils.hpp
     include/utils/MagicSniffer.hpp
 )
@@ -58,11 +65,16 @@ set(PROJECT_HEADERS
 set(PROJECT_SOURCES
     src/main.cpp
     src/core/ImageBuffer.cpp
+    src/async/ThreadPool.cpp
+    src/async/IoPool.cpp
+    src/async/MemoryBudget.cpp
     src/pipeline/FileScanner.cpp
     src/models/TaskListModel.cpp
     src/models/ConversionSettings.cpp
     src/controllers/ConverterController.cpp
     src/providers/ThumbnailProvider.cpp
+    src/utils/AtomicFile.cpp
+    src/utils/CpuInfo.cpp
     src/utils/FormatUtils.cpp
     src/utils/MagicSniffer.cpp
 )
@@ -164,4 +176,25 @@ if(WIN32)
     if(WINDEPLOYQT_EXECUTABLE)
         message(STATUS "已找到 windeployqt: ${WINDEPLOYQT_EXECUTABLE}")
     endif()
+endif()
+
+# 可选单元测试目标：验证 M2 异步引擎（协程、线程池、动态槽位、IO 原子写入、内存背压）
+if(JH_BUILD_TESTS)
+    enable_testing()
+    add_executable(test_async_engine
+        tests/test_async_engine.cpp
+        src/async/ThreadPool.cpp
+        src/async/IoPool.cpp
+        src/async/MemoryBudget.cpp
+        src/utils/CpuInfo.cpp
+        src/utils/AtomicFile.cpp
+    )
+    target_include_directories(test_async_engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_link_libraries(test_async_engine PRIVATE Qt6::Core)
+    if(MSVC)
+        target_compile_options(test_async_engine PRIVATE /utf-8 /W4 /permissive-)
+    else()
+        target_compile_options(test_async_engine PRIVATE -Wall -Wextra -Wpedantic -finput-charset=UTF-8 -fexec-charset=UTF-8)
+    endif()
+    add_test(NAME AsyncEngineTests COMMAND test_async_engine)
 endif()
