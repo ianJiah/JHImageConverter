@@ -245,6 +245,121 @@ void testMetadataService(const jh::CodecRegistry& registry)
 #endif
 }
 
+// 测试 16-bit 降采样、EXIF 方向旋转与透明图转 JPG 白底合成
+void testBatchOneFixes(const jh::CodecRegistry& registry)
+{
+    qDebug() << "测试 5/5：16-bit 安全降采样、EXIF Orientation 像素旋转与透明转 JPG 白底合成";
+
+    // 1. 验证 Rgb16 -> Rgb8 四舍五入降采样与元数据保留
+    auto buf16Res = jh::ImageBuffer::allocate(2, 1, jh::PixelFormat::Rgb16, 16);
+    JH_CHECK(buf16Res.hasValue(), "分配 Rgb16 缓冲失败");
+    jh::ImageBuffer buf16 = std::move(buf16Res.value());
+    auto* p16 = reinterpret_cast<std::uint16_t*>(buf16.mutableRow(0).data());
+    p16[0] = 0;     p16[1] = 32896; p16[2] = 65535;
+    p16[3] = 25700; p16[4] = 51400; p16[5] = 257;
+    buf16.metadata().iccProfile = {std::byte{1}, std::byte{2}, std::byte{3}};
+
+    auto downRes = jh::ImageBuffer::to8Bit(std::move(buf16));
+    JH_CHECK(downRes.hasValue(), "Rgb16 降采样为 Rgb8 失败");
+    const jh::ImageBuffer& buf8 = downRes.value();
+    JH_CHECK(buf8.pixelFormat() == jh::PixelFormat::Rgb8 && buf8.bitDepth() == 8, "降采样后格式或位深不正确");
+    const auto* p8 = reinterpret_cast<const unsigned char*>(buf8.row(0).data());
+    JH_CHECK(p8[0] == 0 && p8[1] == 128 && p8[2] == 255, "16-bit 降采样边界值计算错误");
+    JH_CHECK(p8[3] == 100 && p8[4] == 200 && p8[5] == 1, "16-bit 降采样中值计算错误");
+    JH_CHECK(buf8.metadata().iccProfile.size() == 3, "降采样未保留元数据 ICC");
+
+    // 2. 验证 EXIF Orientation=6（顺时针 90°）与 Orientation=8（逆时针 90°）
+    // 构造 2x1 图像：左像素红 (255,0,0)，右像素蓝 (0,0,255)
+    auto makeOrientImg = []()
+    {
+        auto r = jh::ImageBuffer::allocate(2, 1, jh::PixelFormat::Rgb8, 8);
+        JH_CHECK(r.hasValue(), "分配方向测试图失败");
+        auto* row = reinterpret_cast<unsigned char*>(r.value().mutableRow(0).data());
+        row[0] = 255; row[1] = 0; row[2] = 0;
+        row[3] = 0;   row[4] = 0; row[5] = 255;
+        return std::move(r.value());
+    };
+
+    auto rot6Res = jh::ImageBuffer::applyExifOrientation(makeOrientImg(), 6);
+    JH_CHECK(rot6Res.hasValue(), "Orientation=6 旋转失败");
+    JH_CHECK(rot6Res.value().width() == 1 && rot6Res.value().height() == 2, "Orientation=6 尺寸未交换");
+    JH_CHECK(std::to_integer<unsigned char>(rot6Res.value().row(0)[0]) == 255, "Orientation=6 顶部像素应为红色");
+    JH_CHECK(std::to_integer<unsigned char>(rot6Res.value().row(1)[2]) == 255, "Orientation=6 底部像素应为蓝色");
+
+    auto rot8Res = jh::ImageBuffer::applyExifOrientation(makeOrientImg(), 8);
+    JH_CHECK(rot8Res.hasValue(), "Orientation=8 旋转失败");
+    JH_CHECK(rot8Res.value().width() == 1 && rot8Res.value().height() == 2, "Orientation=8 尺寸未交换");
+    JH_CHECK(std::to_integer<unsigned char>(rot8Res.value().row(0)[2]) == 255, "Orientation=8 顶部像素应为蓝色");
+    JH_CHECK(std::to_integer<unsigned char>(rot8Res.value().row(1)[0]) == 255, "Orientation=8 底部像素应为红色");
+
+    // 3. 验证透明 RGBA 图像转 JPEG 默认合成纯白背景
+    const jh::ICodec* jpg = registry.findByFormat(jh::ImageFormat::Jpeg);
+    if(jpg != nullptr)
+    {
+        auto alphaRes = jh::ImageBuffer::allocate(16, 16, jh::PixelFormat::Rgba8, 8);
+        JH_CHECK(alphaRes.hasValue(), "分配透明测试图失败");
+        jh::ImageBuffer alphaImg = std::move(alphaRes.value());
+        for(int y = 0; y < 16; ++y)
+        {
+            auto* row = reinterpret_cast<unsigned char*>(alphaImg.mutableRow(y).data());
+            for(int x = 0; x < 16; ++x)
+            {
+                // 全部为完全透明的纯黑色像素：若未合成白底则会解码为黑底
+                row[x * 4 + 0] = 0;
+                row[x * 4 + 1] = 0;
+                row[x * 4 + 2] = 0;
+                row[x * 4 + 3] = 0;
+            }
+        }
+
+        jh::ConversionConfig jpgCfg;
+        jpgCfg.targetFormat = jh::ImageFormat::Jpeg;
+        jpgCfg.quality = 95;
+        auto encRes = jpg->encode(alphaImg, jpgCfg);
+        JH_CHECK(encRes.hasValue(), "透明图编码为 JPEG 失败");
+
+        const QByteArray bytes = encRes.value();
+        const std::span<const std::byte> view(
+            reinterpret_cast<const std::byte*>(bytes.constData()),
+            static_cast<std::size_t>(bytes.size())
+        );
+        auto decRes = jpg->decode(view);
+        JH_CHECK(decRes.hasValue(), "解码白底合成 JPEG 失败");
+        const auto* px = reinterpret_cast<const unsigned char*>(decRes.value().row(8).data());
+        JH_CHECK(px[8 * 3 + 0] >= 250 && px[8 * 3 + 1] >= 250 && px[8 * 3 + 2] >= 250,
+            "透明像素转 JPEG 未合成白色背景");
+
+#ifdef JH_ENABLE_EXIV2
+        // 4. 验证 readOrientation 能正确读取 Exif.Image.Orientation=6
+        QByteArray orientedJpg = bytes;
+        {
+            auto exivImg = Exiv2::ImageFactory::open(
+                reinterpret_cast<const Exiv2::byte*>(orientedJpg.constData()),
+                static_cast<std::size_t>(orientedJpg.size())
+            );
+            exivImg->readMetadata();
+            Exiv2::ExifData exif;
+            exif["Exif.Image.Orientation"] = uint16_t(6);
+            exivImg->setExifData(exif);
+            exivImg->writeMetadata();
+            auto& io = exivImg->io();
+            io.open();
+            io.seek(0, Exiv2::BasicIo::beg);
+            const Exiv2::DataBuf buf = io.read(io.size());
+            io.close();
+            orientedJpg = QByteArray(reinterpret_cast<const char*>(buf.c_data()), static_cast<qsizetype>(buf.size()));
+        }
+        const std::span<const std::byte> orientView(
+            reinterpret_cast<const std::byte*>(orientedJpg.constData()),
+            static_cast<std::size_t>(orientedJpg.size())
+        );
+        JH_CHECK(jh::MetadataService::readOrientation(orientView) == 6, "未能正确读取 EXIF Orientation=6");
+#endif
+    }
+
+    qDebug() << "  [通过] 16-bit 降采样、EXIF 方向旋转、白底合成全部验证通过！";
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -256,6 +371,7 @@ int main(int argc, char* argv[])
     testImageResizer();
     testTiffCodec(registry);
     testMetadataService(registry);
+    testBatchOneFixes(registry);
 
     qDebug() << "全部 M4 高级处理与新格式测试通过！";
     return 0;
