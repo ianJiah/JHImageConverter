@@ -186,7 +186,8 @@ if(ANDROID)
     set_target_properties(JHImageConverter PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
         QT_ANDROID_MIN_SDK_VERSION 28
-        QT_ANDROID_TARGET_SDK_VERSION 35
+        QT_ANDROID_TARGET_SDK_VERSION 36
+        QT_ANDROID_COMPILE_SDK_VERSION 36
         QT_ANDROID_PACKAGE_NAME "com.jhstudio.imageconverter"
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
         QT_ANDROID_VERSION_CODE 3
@@ -238,6 +239,11 @@ else()
         -finput-charset=UTF-8
         -fexec-charset=UTF-8
     )
+    # Android NDK r27 (libc++ 18) 需启用 -fexperimental-library 以提供 std::jthread / std::stop_token
+    if(ANDROID)
+        target_compile_options(JHImageConverter PRIVATE -fexperimental-library)
+        target_link_options(JHImageConverter PRIVATE -fexperimental-library)
+    endif()
 endif()
 
 # 注入项目版本常量，供界面与日志使用

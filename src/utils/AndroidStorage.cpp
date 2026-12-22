@@ -5,6 +5,7 @@
 #include <QUrl>
 
 #ifdef Q_OS_ANDROID
+#include <QCoreApplication>
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QtCore/qnativeinterface.h>
