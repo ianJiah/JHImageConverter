@@ -2,47 +2,82 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportWidth="256"
+    android:viewportHeight="256">
 
+    <!-- 居中缩放在 Android 自适应图标 66dp 安全区内，与桌面版 JH 标志薄荷绿图标保持一致 -->
     <group
-        android:scaleX="1.35"
-        android:scaleY="1.35"
-        android:translateX="10.8"
-        android:translateY="10.125">
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateX="35.84"
+        android:translateY="35.84">
 
-        <!-- 白色圆角相框卡片 -->
+        <!-- 后景倾斜卡片 -->
+        <group
+            android:pivotX="128"
+            android:pivotY="126"
+            android:rotation="-7">
+            <path
+                android:fillColor="#FFFFFF"
+                android:fillAlpha="0.28"
+                android:pathData="M62,48 H190 A26,26 0 0 1 216,74 V170 A26,26 0 0 1 190,196 H62 A26,26 0 0 1 36,170 V74 A26,26 0 0 1 62,48 Z" />
+        </group>
+
+        <!-- 前景白色圆角主卡片 -->
         <path
             android:fillColor="#FFFFFF"
-            android:fillAlpha="0.96"
-            android:pathData="M19,16 H45 A5,5 0 0 1 50,21 V39 A5,5 0 0 1 45,44 H19 A5,5 0 0 1 14,39 V21 A5,5 0 0 1 19,16 Z" />
+            android:pathData="M64,52 H192 A26,26 0 0 1 218,78 V174 A26,26 0 0 1 192,200 H64 A26,26 0 0 1 38,174 V78 A26,26 0 0 1 64,52 Z" />
 
-        <!-- 薄荷绿太阳 -->
-        <path
-            android:fillColor="#12B886"
-            android:pathData="M24,22 A4,4 0 1 0 24,30 A4,4 0 1 0 24,22 Z" />
-
-        <!-- 浅薄荷绿山峰剪影 -->
+        <!-- 卡片内部柔和薄荷太阳与山峦剪影 -->
         <path
             android:fillColor="#63E6BE"
-            android:pathData="M18,40 L27,30 L34,37 L39,32 L46,40 Z" />
+            android:fillAlpha="0.62"
+            android:pathData="M72,73.5 A10.5,10.5 0 1 0 72,94.5 A10.5,10.5 0 1 0 72,73.5 Z" />
+        <path
+            android:fillColor="#C3FAE8"
+            android:fillAlpha="0.72"
+            android:pathData="M46,186 L92,142 L130,174 L162,148 L210,186 Q204,196 192,196 L64,196 Q52,196 46,186 Z" />
+        <path
+            android:fillColor="#96F2D7"
+            android:fillAlpha="0.52"
+            android:pathData="M98,196 L154,150 L208,188 Q202,196 192,196 Z" />
 
-        <!-- 双向转换箭头（右） -->
+        <!-- JH 几何矢量标志 -->
         <path
             android:fillColor="@android:color/transparent"
-            android:strokeColor="#E6FCF5"
-            android:strokeWidth="2.6"
+            android:strokeColor="#099268"
+            android:strokeWidth="19"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
-            android:pathData="M40,46 H50 L46.5,42.5 M50,46 L46.5,49.5" />
-
-        <!-- 双向转换箭头（左） -->
+            android:pathData="M100,84 L100,132 A18,18 0 0 1 66,138" />
         <path
             android:fillColor="@android:color/transparent"
-            android:strokeColor="#E6FCF5"
-            android:strokeWidth="2.6"
+            android:strokeColor="#099268"
+            android:strokeWidth="19"
             android:strokeLineCap="round"
             android:strokeLineJoin="round"
-            android:pathData="M24,46 H14 L17.5,49.5 M14,46 L17.5,42.5" />
+            android:pathData="M132,84 L132,150 M178,84 L178,150 M132,117 L178,117" />
+
+        <!-- 右下角双箭头转换徽章 -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M198,156 A40,40 0 1 0 198,236 A40,40 0 1 0 198,156 Z" />
+        <path
+            android:fillColor="#0CA678"
+            android:pathData="M198,163 A33,33 0 1 0 198,229 A33,33 0 1 0 198,163 Z" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M180,189 L214,189 M204,179 L214,189 L204,199" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M216,203 L182,203 M192,193 L182,203 L192,213" />
     </group>
 </vector>
