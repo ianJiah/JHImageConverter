@@ -9,6 +9,7 @@
 #include "pipeline/ImageResizer.hpp"
 #include "pipeline/MetadataService.hpp"
 #include "pipeline/OutputReservation.hpp"
+#include "pipeline/SizeFitter.hpp"
 #include "utils/AtomicFile.hpp"
 #include "utils/FormatUtils.hpp"
 
@@ -886,6 +887,230 @@ void testBatchThreeFeatures(const jh::CodecRegistry& registry)
     qDebug() << "  [通过] 输出路径并发预留表、格式最大边长钳制与透明边缘裁剪全部验证通过！";
 }
 
+// 生成带确定性高频纹理的测试图，便于验证有损质量与目标体积拟合
+jh::ImageBuffer createTexturedSample(int width, int height)
+{
+    auto alloc = jh::ImageBuffer::allocate(width, height, jh::PixelFormat::Rgb8, 8);
+    JH_CHECK(alloc.hasValue(), "分配高频纹理测试图失败");
+    jh::ImageBuffer buf = std::move(alloc.value());
+
+    std::uint32_t seed = 0x12345678u;
+    auto nextByte = [&seed]() -> unsigned char
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return static_cast<unsigned char>((seed >> 16) & 0xFFu);
+    };
+
+    for(int y = 0; y < height; ++y)
+    {
+        unsigned char* row = reinterpret_cast<unsigned char*>(buf.mutableRow(y).data());
+        for(int x = 0; x < width; ++x)
+        {
+            row[x * 3 + 0] = static_cast<unsigned char>((x * 255 / width + nextByte()) / 2);
+            row[x * 3 + 1] = static_cast<unsigned char>((y * 255 / height + nextByte()) / 2);
+            row[x * 3 + 2] = nextByte();
+        }
+    }
+    return buf;
+}
+
+// 测试第四批功能：EXIF 内嵌旧缩略图清理、SizeFitter 目标体积拟合与 OnlyIfSmaller 体积保护
+void testBatchFourFeatures(const jh::CodecRegistry& registry)
+{
+    qDebug() << "[9] 测试 EXIF 缩略图清理、SizeFitter 目标体积拟合与 OnlyIfSmaller 体积保护...";
+
+    const jh::ICodec* jpgCodec = registry.findByFormat(jh::ImageFormat::Jpeg);
+    if(jpgCodec == nullptr)
+    {
+        qDebug() << "跳过：未启用 JPEG 编解码器";
+        return;
+    }
+
+    // 1. 验证 SizeFitter 内存内自适应拟合
+    {
+        jh::ImageBuffer noisy = createTexturedSample(320, 240);
+        jh::ConversionConfig baseCfg;
+        baseCfg.targetFormat = jh::ImageFormat::Jpeg;
+        baseCfg.quality = 95;
+
+        auto rawHighRes = jpgCodec->encode(noisy, baseCfg);
+        JH_CHECK(rawHighRes.hasValue(), "生成高画质 JPEG 基准失败");
+        const qint64 highSize = rawHighRes.value().size();
+        JH_CHECK(highSize > 20000, "高频纹理高画质 JPEG 体积应足够大以便验证拟合");
+
+        // 1a. 目标上限已高于原始大小：不应做任何调整
+        auto alreadyOk = jh::SizeFitter::fitToSize(*jpgCodec, noisy, baseCfg, highSize + 1024);
+        JH_CHECK(alreadyOk.hasValue() && alreadyOk.value().metLimit && !alreadyOk.value().adjusted,
+                 "未超限时不应触发体积拟合调整");
+
+        // 1b. 目标上限设为高画质体积的 50%：应通过降质量 + 二分回升达标
+        const qint64 targetLimit = highSize / 2;
+        auto fitRes = jh::SizeFitter::fitToSize(*jpgCodec, noisy, baseCfg, targetLimit, false);
+        JH_CHECK(fitRes.hasValue(), "SizeFitter 拟合执行失败");
+        JH_CHECK(fitRes.value().adjusted, "超限时应标记为已调整");
+        JH_CHECK(fitRes.value().metLimit && fitRes.value().encodedBytes.size() <= targetLimit,
+                 "SizeFitter 未能在目标上限内完成拟合");
+        JH_CHECK(fitRes.value().finalQuality < 95, "达标后质量应低于原始 95");
+        qDebug() << "  [拟合通过] 基准:" << highSize << "B, 上限:" << targetLimit
+                 << "B, 结果:" << fitRes.value().encodedBytes.size()
+                 << "B, 质量:" << fitRes.value().finalQuality;
+
+        // 1c. 极端小上限 + keepPixels=true：保持原始尺寸且返回最小可用结果
+        auto tinyRes = jh::SizeFitter::fitToSize(*jpgCodec, noisy, baseCfg, 500, true);
+        JH_CHECK(tinyRes.hasValue(), "极端上限 keepPixels 拟合应安全返回");
+        JH_CHECK(tinyRes.value().finalSize == QSize(320, 240), "keepPixels=true 不应缩小图像尺寸");
+        JH_CHECK(tinyRes.value().encodedBytes.size() < highSize, "极端上限仍应尽可能缩小输出体积");
+    }
+
+#ifdef JH_ENABLE_EXIV2
+    // 2. 验证几何变换后清除 EXIF 内嵌旧缩略图
+    if(jh::MetadataService::isExiv2Enabled())
+    {
+        jh::ImageBuffer img = createSampleBuffer(64, 48, false);
+        jh::ConversionConfig jpgCfg;
+        jpgCfg.targetFormat = jh::ImageFormat::Jpeg;
+        jpgCfg.quality = 85;
+        auto baseRes = jpgCodec->encode(img, jpgCfg);
+        JH_CHECK(baseRes.hasValue(), "生成测试 JPEG 失败");
+        const QByteArray cleanTarget = baseRes.value();
+        QByteArray srcWithThumb = cleanTarget;
+
+        // 向源 JPEG 注入普通 EXIF Make 以及内嵌 JPEG 缩略图
+        {
+            auto exivImg = Exiv2::ImageFactory::open(
+                reinterpret_cast<const Exiv2::byte*>(srcWithThumb.constData()),
+                static_cast<std::size_t>(srcWithThumb.size())
+            );
+            exivImg->readMetadata();
+            Exiv2::ExifData exif;
+            exif["Exif.Image.Make"] = "JHThumbCam";
+            Exiv2::ExifThumb thumbSetter(exif);
+            thumbSetter.setJpegThumbnail(
+                reinterpret_cast<const Exiv2::byte*>(cleanTarget.constData()),
+                static_cast<std::size_t>(cleanTarget.size())
+            );
+            exivImg->setExifData(exif);
+            exivImg->writeMetadata();
+            auto& io = exivImg->io();
+            io.open();
+            io.seek(0, Exiv2::BasicIo::beg);
+            const Exiv2::DataBuf buf = io.read(io.size());
+            io.close();
+            srcWithThumb = QByteArray(reinterpret_cast<const char*>(buf.c_data()), static_cast<qsizetype>(buf.size()));
+        }
+
+        jh::ConversionConfig metaCfg;
+        metaCfg.keepExif = true;
+        metaCfg.keepGps = false;
+        metaCfg.keepXmp = false;
+        const std::span<const std::byte> srcView(
+            reinterpret_cast<const std::byte*>(srcWithThumb.constData()),
+            static_cast<std::size_t>(srcWithThumb.size())
+        );
+
+        // stripThumbnail = false：应保留缩略图
+        QByteArray keptOut = jh::MetadataService::apply(srcView, cleanTarget, metaCfg, false);
+        {
+            auto verify = Exiv2::ImageFactory::open(
+                reinterpret_cast<const Exiv2::byte*>(keptOut.constData()),
+                static_cast<std::size_t>(keptOut.size())
+            );
+            verify->readMetadata();
+            Exiv2::ExifThumbC thumb(verify->exifData());
+            JH_CHECK(!thumb.copy().empty(), "未要求清理缩略图时应保留原有 EXIF 缩略图");
+        }
+
+        // stripThumbnail = true：应移除缩略图并保留相机信息 Make
+        QByteArray strippedOut = jh::MetadataService::apply(srcView, cleanTarget, metaCfg, true);
+        {
+            auto verify = Exiv2::ImageFactory::open(
+                reinterpret_cast<const Exiv2::byte*>(strippedOut.constData()),
+                static_cast<std::size_t>(strippedOut.size())
+            );
+            verify->readMetadata();
+            const auto& outExif = verify->exifData();
+            JH_CHECK(outExif.findKey(Exiv2::ExifKey("Exif.Image.Make")) != outExif.end(),
+                     "清理缩略图时不应误删普通 EXIF Make 字段");
+            Exiv2::ExifThumbC thumb(outExif);
+            JH_CHECK(thumb.copy().empty(), "stripThumbnail=true 时应彻底清除旧 EXIF 内嵌缩略图");
+        }
+    }
+#endif
+
+    // 3. 验证 ConvertPipeline 端到端 OnlyIfSmaller 保护
+    {
+        QTemporaryDir tempDir;
+        JH_CHECK(tempDir.isValid(), "无法创建 OnlyIfSmaller 测试目录");
+
+        jh::ImageBuffer noisy = createTexturedSample(160, 120);
+        jh::ConversionConfig lowCfg;
+        lowCfg.targetFormat = jh::ImageFormat::Jpeg;
+        lowCfg.quality = 45;
+        auto lowBytesRes = jpgCodec->encode(noisy, lowCfg);
+        JH_CHECK(lowBytesRes.hasValue(), "生成低质量 JPEG 源文件失败");
+        const QString srcPath = tempDir.filePath(QStringLiteral("small_source.jpg"));
+        JH_CHECK(jh::AtomicFile::writeAllBytes(srcPath, lowBytesRes.value()).hasValue(), "写入源 JPEG 失败");
+
+        jh::ThreadPool computePool(2);
+        jh::IoPool ioPool(1);
+        jh::MemoryBudget budget(32ULL * 1024ULL * 1024ULL, &computePool);
+        jh::ConvertPipeline pipeline(computePool, ioPool, budget, registry);
+
+        jh::ConvertTask task;
+        task.id = 9101;
+        task.sourcePath = srcPath;
+        task.fileName = QStringLiteral("small_source.jpg");
+        task.sourceFormat = jh::ImageFormat::Jpeg;
+        task.width = 160;
+        task.height = 120;
+        task.fileSize = lowBytesRes.value().size();
+
+        // 同格式 + 未改像素/色彩 + 提高质量到 98 + onlyIfSmaller=true -> 应跳过
+        jh::ConversionConfig pipeCfg;
+        pipeCfg.targetFormat = jh::ImageFormat::Jpeg;
+        pipeCfg.colorSpace = jh::ColorSpaceTarget::KeepOriginal;
+        pipeCfg.quality = 98;
+        pipeCfg.keepExif = false;
+        pipeCfg.keepXmp = false;
+        pipeCfg.onlyIfSmaller = true;
+        pipeCfg.outputToSourceDir = false;
+        pipeCfg.outputDir = tempDir.filePath(QStringLiteral("out_smaller"));
+
+        jh::TaskStatus lastStatus = jh::TaskStatus::Pending;
+        QString lastMsg;
+        std::stop_source stopSrc;
+        jh::syncWait(pipeline.processTask(
+            task,
+            pipeCfg,
+            stopSrc.get_token(),
+            [&](quint64, jh::TaskStatus status, int, qint64, const QString& msg, const QString&)
+            {
+                lastStatus = status;
+                lastMsg = msg;
+            }
+        ));
+        JH_CHECK(lastStatus == jh::TaskStatus::Skipped, "同格式输出体积未变小时应跳过保存");
+        JH_CHECK(pipeline.outputReservation().reservedCount() == 0, "跳过后预留表应归零");
+        JH_CHECK(!QDir(pipeCfg.outputDir).exists(), "跳过后新建的空输出目录应自动回收");
+
+        // 启用旋转后即便体积变大也不应跳过
+        pipeCfg.rotationDegrees = 90;
+        jh::TaskStatus rotatedStatus = jh::TaskStatus::Pending;
+        jh::syncWait(pipeline.processTask(
+            task,
+            pipeCfg,
+            stopSrc.get_token(),
+            [&](quint64, jh::TaskStatus status, int, qint64, const QString&, const QString&)
+            {
+                rotatedStatus = status;
+            }
+        ));
+        JH_CHECK(rotatedStatus == jh::TaskStatus::Completed, "存在旋转修改时不应被 OnlyIfSmaller 跳过");
+    }
+
+    qDebug() << "  [通过] EXIF 缩略图清理、SizeFitter 目标体积拟合与 OnlyIfSmaller 保护全部验证通过！";
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -901,6 +1126,7 @@ int main(int argc, char* argv[])
     testBatchTwoFeatures(registry);
     testV040ImageProcessing(registry);
     testBatchThreeFeatures(registry);
+    testBatchFourFeatures(registry);
 
     qDebug() << "全部 M4 高级处理与新格式测试通过！";
     return 0;

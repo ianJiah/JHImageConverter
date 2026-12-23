@@ -4,6 +4,7 @@
 #include "pipeline/ImageResizer.hpp"
 #include "pipeline/MetadataService.hpp"
 #include "pipeline/OutputReservation.hpp"
+#include "pipeline/SizeFitter.hpp"
 #include "utils/AtomicFile.hpp"
 #include "utils/FormatUtils.hpp"
 
@@ -173,6 +174,7 @@ Task<void> ConvertPipeline::processTask(
         : 1;
 
     // 若无需迁移 EXIF/XMP 元数据，提前释放原始压缩输入缓冲以减轻内存压力
+    const qint64 sourceByteSize = task.fileSize > 0 ? task.fileSize : encodedInput.size();
     const bool needSourceMetadata = (config.keepExif || config.keepXmp) && MetadataService::isExiv2Enabled();
     if(!needSourceMetadata)
     {
@@ -181,6 +183,7 @@ Task<void> ConvertPipeline::processTask(
     }
 
     ImageBuffer imageBuffer = std::move(decodeResult.value());
+    bool geometryModified = false;
 
     // 执行 EXIF 方向像素规范化，保证竖拍照片与查看器显示一致
     if(exifOrientation > 1)
@@ -192,6 +195,7 @@ Task<void> ConvertPipeline::processTask(
             co_return;
         }
         imageBuffer = std::move(orientedResult.value());
+        geometryModified = true;
     }
 
     // 执行用户手动指定的旋转与水平/垂直翻转
@@ -209,6 +213,7 @@ Task<void> ConvertPipeline::processTask(
             co_return;
         }
         imageBuffer = std::move(transformedResult.value());
+        geometryModified = true;
     }
 
     // 透明边缘自动裁剪（放在色彩管理与缩放前，避免无意义的透明区域参与运算或丢失 Alpha）
@@ -225,6 +230,7 @@ Task<void> ConvertPipeline::processTask(
         imageBuffer = std::move(trimmedResult.value());
         if(imageBuffer.width() != beforeW || imageBuffer.height() != beforeH)
         {
+            geometryModified = true;
             qDebug() << "已自动裁剪透明边缘：" << task.fileName
                      << beforeW << "×" << beforeH << "->"
                      << imageBuffer.width() << "×" << imageBuffer.height();
@@ -268,6 +274,8 @@ Task<void> ConvertPipeline::processTask(
     }
 
     // 尺寸与重采样：按配置执行 Lanczos3 / Bicubic / Bilinear / Nearest 缩放
+    const int preResizeW = imageBuffer.width();
+    const int preResizeH = imageBuffer.height();
     auto resizeResult = ImageResizer::resize(std::move(imageBuffer), config);
     if(!resizeResult)
     {
@@ -275,6 +283,10 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
     imageBuffer = std::move(resizeResult.value());
+    if(imageBuffer.width() != preResizeW || imageBuffer.height() != preResizeH)
+    {
+        geometryModified = true;
+    }
 
     // 目标格式最大边长硬上限钳制（如 WebP 16383、AVIF/HEIC 16384、JPEG 65500），防止超长图编码报错
     const QSize maxSafeSize = FormatUtils::clampToFormatMaxSide(
@@ -284,6 +296,7 @@ Task<void> ConvertPipeline::processTask(
     );
     if(maxSafeSize.width() != imageBuffer.width() || maxSafeSize.height() != imageBuffer.height())
     {
+        geometryModified = true;
         qDebug() << "输出尺寸超过" << FormatUtils::formatDisplayName(encoder->format())
                  << "单边上限，已自动等比钳制：" << task.fileName
                  << imageBuffer.width() << "×" << imageBuffer.height() << "->"
@@ -310,29 +323,79 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 编码为目标格式字节流
-    auto encodeResult = encoder->encode(imageBuffer, config);
-    if(!encodeResult)
+    // 编码为目标格式字节流（若设定了目标文件体积上限则启用内存内自适应拟合）
+    QByteArray encodedOutput;
+    if(config.targetFileSizeKB > 0)
     {
-        report(TaskStatus::Failed, 0, 0, encodeResult.error().message);
-        co_return;
+        const qint64 maxBytes = static_cast<qint64>(config.targetFileSizeKB) * 1000LL;
+        const int beforeFitW = imageBuffer.width();
+        const int beforeFitH = imageBuffer.height();
+        auto fitResult = SizeFitter::fitToSize(
+            *encoder,
+            imageBuffer,
+            config,
+            maxBytes,
+            false,
+            stopToken
+        );
+        if(!fitResult)
+        {
+            report(TaskStatus::Failed, 0, 0, fitResult.error().message);
+            co_return;
+        }
+        if(fitResult.value().finalSize.width() != beforeFitW ||
+           fitResult.value().finalSize.height() != beforeFitH)
+        {
+            geometryModified = true;
+        }
+        encodedOutput = std::move(fitResult.value().encodedBytes);
+    }
+    else
+    {
+        auto encodeResult = encoder->encode(imageBuffer, config);
+        if(!encodeResult)
+        {
+            report(TaskStatus::Failed, 0, 0, encodeResult.error().message);
+            co_return;
+        }
+        encodedOutput = std::move(encodeResult.value());
     }
 
-    QByteArray encodedOutput = std::move(encodeResult.value());
     // 提前释放像素缓冲与并发槽位，让后续计算任务立即接力
     imageBuffer.reset();
     slotGuard.release();
 
-    // 元数据迁移/剥离（EXIF / GPS / XMP）
+    // 元数据迁移/剥离（EXIF / GPS / XMP；像素发生变化时同步清除旧 EXIF 内嵌缩略图）
     if(needSourceMetadata)
     {
         const std::span<const std::byte> metaSourceView(
             reinterpret_cast<const std::byte*>(encodedInput.constData()),
             static_cast<std::size_t>(encodedInput.size())
         );
-        encodedOutput = MetadataService::apply(metaSourceView, std::move(encodedOutput), config);
+        encodedOutput = MetadataService::apply(metaSourceView, std::move(encodedOutput), config, geometryModified);
         encodedInput.clear();
         encodedInput.squeeze();
+    }
+
+    // 仅在体积更小时保存（仅作用于同格式且未改动像素尺寸/方向/色彩空间的纯压缩场景）
+    if(config.onlyIfSmaller &&
+       !geometryModified &&
+       config.colorSpace == ColorSpaceTarget::KeepOriginal &&
+       config.targetFormat == decodedFormat &&
+       sourceByteSize > 0 &&
+       encodedOutput.size() >= sourceByteSize)
+    {
+        qDebug() << "输出体积未变小，跳过保存：" << task.fileName
+                 << encodedOutput.size() << ">=" << sourceByteSize;
+        report(
+            TaskStatus::Skipped,
+            100,
+            0,
+            QStringLiteral("转换后体积未变小（%1 ≥ %2），已跳过")
+                .arg(FormatUtils::formatFileSize(encodedOutput.size()))
+                .arg(FormatUtils::formatFileSize(sourceByteSize))
+        );
+        co_return;
     }
 
     if(stopToken.stop_requested())

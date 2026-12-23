@@ -31,6 +31,7 @@ class ConversionSettings : public QObject
     Q_PROPERTY(bool lossless READ lossless WRITE setLossless NOTIFY settingsChanged)
     Q_PROPERTY(bool progressive READ progressive WRITE setProgressive NOTIFY settingsChanged)
     Q_PROPERTY(int alphaQuality READ alphaQuality WRITE setAlphaQuality NOTIFY settingsChanged)
+    Q_PROPERTY(int targetFileSizeKB READ targetFileSizeKB WRITE setTargetFileSizeKB NOTIFY settingsChanged)
 
     // 色彩管理参数
     Q_PROPERTY(int colorSpace READ colorSpace WRITE setColorSpace NOTIFY settingsChanged)
@@ -60,6 +61,7 @@ class ConversionSettings : public QObject
     // 输出控制参数
     Q_PROPERTY(bool outputToSourceDir READ outputToSourceDir WRITE setOutputToSourceDir NOTIFY settingsChanged)
     Q_PROPERTY(bool preserveFolderStructure READ preserveFolderStructure WRITE setPreserveFolderStructure NOTIFY settingsChanged)
+    Q_PROPERTY(bool onlyIfSmaller READ onlyIfSmaller WRITE setOnlyIfSmaller NOTIFY settingsChanged)
     Q_PROPERTY(QString outputDir READ outputDir WRITE setOutputDir NOTIFY settingsChanged)
     Q_PROPERTY(int conflictPolicy READ conflictPolicy WRITE setConflictPolicy NOTIFY settingsChanged)
 
@@ -104,6 +106,9 @@ public:
 
     int alphaQuality() const { return m_config.alphaQuality; }
     void setAlphaQuality(int value);
+
+    int targetFileSizeKB() const { return m_config.targetFileSizeKB; }
+    void setTargetFileSizeKB(int value);
 
     int colorSpace() const { return static_cast<int>(m_config.colorSpace); }
     void setColorSpace(int value);
@@ -161,6 +166,9 @@ public:
 
     bool preserveFolderStructure() const { return m_config.preserveFolderStructure; }
     void setPreserveFolderStructure(bool value);
+
+    bool onlyIfSmaller() const { return m_config.onlyIfSmaller; }
+    void setOnlyIfSmaller(bool value);
 
     QString outputDir() const { return m_config.outputDir; }
     void setOutputDir(const QString& value);

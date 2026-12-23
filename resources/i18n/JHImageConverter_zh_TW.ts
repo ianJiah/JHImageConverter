@@ -120,6 +120,14 @@
         <translation>盡可能保留全部像素細節</translation>
     </message>
     <message>
+        <source>目标体积上限</source>
+        <translation>目標體積上限</translation>
+    </message>
+    <message>
+        <source>不限制</source>
+        <translation>不限制</translation>
+    </message>
+    <message>
         <location line="+0" />
         <source>%1 仅支持有损压缩</source>
         <translation>%1 僅支援有損壓縮</translation>
@@ -397,6 +405,14 @@
         <location line="+9" />
         <source>自动重命名</source>
         <translation>自動重新命名</translation>
+    </message>
+    <message>
+        <source>仅在体积更小时保存</source>
+        <translation>僅在體積更小時儲存</translation>
+    </message>
+    <message>
+        <source>同格式且未改动像素时，若输出未变小则跳过</source>
+        <translation>同格式且未改動像素時，若輸出未變小則跳過</translation>
     </message>
     <message>
         <location line="+0" />

@@ -49,6 +49,34 @@ ColumnLayout {
         }
     }
 
+    // 目标文件体积上限（全内存自适应降质量 / 等比缩小 / 二分回升）
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 10
+
+        readonly property var sizePresets: [0, 100, 200, 500, 1000, 2000, 5000]
+
+        Text {
+            text: qsTr("目标体积上限")
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontBody
+            color: Theme.textMain
+            Layout.fillWidth: true
+        }
+
+        StyledComboBox {
+            Layout.preferredWidth: 132
+            model: [qsTr("不限制"), "100 KB", "200 KB", "500 KB", "1 MB", "2 MB", "5 MB"]
+            currentIndex: {
+                var idx = parent.sizePresets.indexOf(conversionSettings.targetFileSizeKB)
+                return idx >= 0 ? idx : 0
+            }
+            onActivated: function(idx) {
+                conversionSettings.targetFileSizeKB = parent.sizePresets[idx]
+            }
+        }
+    }
+
     // 专业模式扩展项
     ColumnLayout {
         Layout.fillWidth: true

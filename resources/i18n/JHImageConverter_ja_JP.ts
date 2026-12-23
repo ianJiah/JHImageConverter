@@ -120,6 +120,14 @@
         <translation>ピクセルの細部を可能な限り保持します</translation>
     </message>
     <message>
+        <source>目标体积上限</source>
+        <translation>目標サイズ上限</translation>
+    </message>
+    <message>
+        <source>不限制</source>
+        <translation>制限なし</translation>
+    </message>
+    <message>
         <location line="+0" />
         <source>%1 仅支持有损压缩</source>
         <translation>%1 は非可逆圧縮のみ対応しています</translation>
@@ -397,6 +405,14 @@
         <location line="+9" />
         <source>自动重命名</source>
         <translation>自動で連番リネーム</translation>
+    </message>
+    <message>
+        <source>仅在体积更小时保存</source>
+        <translation>小さくなった場合のみ保存</translation>
+    </message>
+    <message>
+        <source>同格式且未改动像素时，若输出未变小则跳过</source>
+        <translation>同一形式で画素変更がない場合、出力が小さくならなければスキップ</translation>
     </message>
     <message>
         <location line="+0" />

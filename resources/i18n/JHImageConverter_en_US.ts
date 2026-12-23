@@ -120,6 +120,14 @@
         <translation>Preserve full pixel detail</translation>
     </message>
     <message>
+        <source>目标体积上限</source>
+        <translation>Max File Size</translation>
+    </message>
+    <message>
+        <source>不限制</source>
+        <translation>No Limit</translation>
+    </message>
+    <message>
         <location line="+0" />
         <source>%1 仅支持有损压缩</source>
         <translation>%1 only supports lossy compression</translation>
@@ -402,6 +410,14 @@
         <location line="+0" />
         <source>覆盖原文件</source>
         <translation>Overwrite</translation>
+    </message>
+    <message>
+        <source>仅在体积更小时保存</source>
+        <translation>Save Only If Smaller</translation>
+    </message>
+    <message>
+        <source>同格式且未改动像素时，若输出未变小则跳过</source>
+        <translation>Skip saving when same-format unedited output is not smaller</translation>
     </message>
     <message>
         <location line="+0" />

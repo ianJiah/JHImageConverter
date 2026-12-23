@@ -87,6 +87,7 @@ void SettingsStore::load()
     if(obj.contains(QStringLiteral("lossless"))) m_settings->setLossless(obj.value(QStringLiteral("lossless")).toBool());
     if(obj.contains(QStringLiteral("progressive"))) m_settings->setProgressive(obj.value(QStringLiteral("progressive")).toBool());
     if(obj.contains(QStringLiteral("alphaQuality"))) m_settings->setAlphaQuality(obj.value(QStringLiteral("alphaQuality")).toInt());
+    if(obj.contains(QStringLiteral("targetFileSizeKB"))) m_settings->setTargetFileSizeKB(obj.value(QStringLiteral("targetFileSizeKB")).toInt());
 
     if(obj.contains(QStringLiteral("colorSpace"))) m_settings->setColorSpace(obj.value(QStringLiteral("colorSpace")).toInt());
     if(obj.contains(QStringLiteral("renderingIntent"))) m_settings->setRenderingIntent(obj.value(QStringLiteral("renderingIntent")).toInt());
@@ -111,6 +112,7 @@ void SettingsStore::load()
 
     if(obj.contains(QStringLiteral("outputToSourceDir"))) m_settings->setOutputToSourceDir(obj.value(QStringLiteral("outputToSourceDir")).toBool());
     if(obj.contains(QStringLiteral("preserveFolderStructure"))) m_settings->setPreserveFolderStructure(obj.value(QStringLiteral("preserveFolderStructure")).toBool());
+    if(obj.contains(QStringLiteral("onlyIfSmaller"))) m_settings->setOnlyIfSmaller(obj.value(QStringLiteral("onlyIfSmaller")).toBool());
     if(obj.contains(QStringLiteral("outputDir"))) m_settings->setOutputDir(obj.value(QStringLiteral("outputDir")).toString());
     if(obj.contains(QStringLiteral("conflictPolicy"))) m_settings->setConflictPolicy(obj.value(QStringLiteral("conflictPolicy")).toInt());
 
@@ -137,6 +139,7 @@ void SettingsStore::saveNow() const
     obj.insert(QStringLiteral("lossless"), m_settings->lossless());
     obj.insert(QStringLiteral("progressive"), m_settings->progressive());
     obj.insert(QStringLiteral("alphaQuality"), m_settings->alphaQuality());
+    obj.insert(QStringLiteral("targetFileSizeKB"), m_settings->targetFileSizeKB());
 
     obj.insert(QStringLiteral("colorSpace"), m_settings->colorSpace());
     obj.insert(QStringLiteral("renderingIntent"), m_settings->renderingIntent());
@@ -161,6 +164,7 @@ void SettingsStore::saveNow() const
 
     obj.insert(QStringLiteral("outputToSourceDir"), m_settings->outputToSourceDir());
     obj.insert(QStringLiteral("preserveFolderStructure"), m_settings->preserveFolderStructure());
+    obj.insert(QStringLiteral("onlyIfSmaller"), m_settings->onlyIfSmaller());
     obj.insert(QStringLiteral("outputDir"), m_settings->outputDir());
     obj.insert(QStringLiteral("conflictPolicy"), m_settings->conflictPolicy());
 

@@ -127,6 +127,7 @@ struct ConversionConfig
     bool lossless = false;                                  // 是否启用无损模式
     bool progressive = true;                                // 是否启用渐进式编码（JPEG 等）
     int alphaQuality = 90;                                  // Alpha 通道质量（1~100）
+    int targetFileSizeKB = 0;                               // 目标文件体积上限（KB，0 表示不限制）
 
     ColorSpaceTarget colorSpace = ColorSpaceTarget::SRGB;   // 目标色彩空间
     RenderingIntent renderingIntent = RenderingIntent::Perceptual; // 渲染意图
@@ -152,6 +153,7 @@ struct ConversionConfig
     QString outputDir;                                      // 自定义输出目录（为空表示源文件同级目录）
     bool outputToSourceDir = true;                          // 是否输出到源文件同级目录
     bool preserveFolderStructure = false;                   // 自定义输出目录时是否保留原文件夹层级结构
+    bool onlyIfSmaller = false;                             // 同格式无像素修改时，仅在输出体积更小时保存
     ConflictPolicy conflictPolicy = ConflictPolicy::Rename; // 文件名冲突策略
 };
 

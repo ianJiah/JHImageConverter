@@ -85,6 +85,16 @@ ColumnLayout {
         }
     }
 
+    StyledSwitch {
+        visible: conversionSettings.proMode
+        label: qsTr("仅在体积更小时保存")
+        description: qsTr("同格式且未改动像素时，若输出未变小则跳过")
+        checked: conversionSettings.onlyIfSmaller
+        onToggled: function(state) {
+            conversionSettings.onlyIfSmaller = state
+        }
+    }
+
     // 批量转换整体进度条（运行中或本批刚结束时展示）
     ColumnLayout {
         Layout.fillWidth: true

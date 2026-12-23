@@ -170,6 +170,19 @@ void ConversionSettings::setAlphaQuality(int value)
     emit settingsChanged();
 }
 
+// 设置目标文件体积上限（KB，0 表示不限制）
+void ConversionSettings::setTargetFileSizeKB(int value)
+{
+    const int clamped = std::max(0, value);
+    if(m_config.targetFileSizeKB == clamped)
+    {
+        return;
+    }
+
+    m_config.targetFileSizeKB = clamped;
+    emit settingsChanged();
+}
+
 // 设置目标色彩空间
 void ConversionSettings::setColorSpace(int value)
 {
@@ -408,6 +421,18 @@ void ConversionSettings::setPreserveFolderStructure(bool value)
     }
 
     m_config.preserveFolderStructure = value;
+    emit settingsChanged();
+}
+
+// 设置同格式无像素修改时是否仅在输出体积更小时保存
+void ConversionSettings::setOnlyIfSmaller(bool value)
+{
+    if(m_config.onlyIfSmaller == value)
+    {
+        return;
+    }
+
+    m_config.onlyIfSmaller = value;
     emit settingsChanged();
 }
 
