@@ -1,8 +1,53 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect x="4" y="4" width="56" height="56" rx="14" fill="#12B886"/>
-  <rect x="14" y="16" width="36" height="28" rx="5" fill="#FFFFFF" fill-opacity="0.96"/>
-  <circle cx="24" cy="26" r="4" fill="#12B886"/>
-  <path d="M18 40l9-10 7 7 5-5 7 8H18z" fill="#63E6BE"/>
-  <path d="M40 46h10l-3.5-3.5M50 46l-3.5 3.5" stroke="#E6FCF5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M24 46H14l3.5 3.5M14 46l3.5-3.5" stroke="#E6FCF5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#20C997"/>
+      <stop offset="52%" stop-color="#12B886"/>
+      <stop offset="100%" stop-color="#099268"/>
+    </linearGradient>
+    <linearGradient id="jhGrad" x1="0" y1="82" x2="0" y2="158" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#12B886"/>
+      <stop offset="55%" stop-color="#099268"/>
+      <stop offset="100%" stop-color="#087F5B"/>
+    </linearGradient>
+    <linearGradient id="badgeGrad" x1="164" y1="164" x2="232" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0CA678"/>
+      <stop offset="100%" stop-color="#087F5B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 主底板（圆角薄荷绿渐变方块） -->
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#bgGrad)"/>
+  <rect x="15.5" y="15.5" width="225" height="225" rx="52.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="3"/>
+
+  <!-- 后景倾斜卡片（体现格式转换与批量处理） -->
+  <g transform="rotate(-7 128 126)">
+    <rect x="36" y="48" width="180" height="148" rx="26" fill="#FFFFFF" fill-opacity="0.24"/>
+  </g>
+
+  <!-- 前景主图像卡片 -->
+  <rect x="38" y="52" width="180" height="148" rx="26" fill="#FFFFFF"/>
+
+  <!-- 卡片内部柔和太阳与山峦剪影（严格位于圆角边界内，兼容 Qt SVG 渲染） -->
+  <circle cx="72" cy="84" r="10.5" fill="#63E6BE" fill-opacity="0.62"/>
+  <path d="M46 186 L92 142 L130 174 L162 148 L210 186 Q204 196 192 196 L64 196 Q52 196 46 186 Z" fill="#C3FAE8" fill-opacity="0.72"/>
+  <path d="M98 196 L154 150 L208 188 Q202 196 192 196 Z" fill="#96F2D7" fill-opacity="0.52"/>
+
+  <!-- JH 几何矢量标志（统一纵向翡翠渐变，无字体依赖，各尺寸均清晰锐利） -->
+  <g fill="none" stroke="url(#jhGrad)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 字母 J -->
+    <path d="M100 84 L100 132 A18 18 0 0 1 66 138"/>
+    <!-- 字母 H -->
+    <path d="M132 84 L132 150"/>
+    <path d="M178 84 L178 150"/>
+    <path d="M132 117 L178 117"/>
+  </g>
+
+  <!-- 右下角转换双箭头徽章 -->
+  <circle cx="198" cy="196" r="40" fill="#FFFFFF"/>
+  <circle cx="198" cy="196" r="33" fill="url(#badgeGrad)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M180 189 L214 189 M204 179 L214 189 L204 199"/>
+    <path d="M216 203 L182 203 M192 193 L182 203 L192 213"/>
+  </g>
 </svg>
