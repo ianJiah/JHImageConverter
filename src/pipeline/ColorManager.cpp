@@ -132,6 +132,25 @@ std::vector<std::byte> serializeProfile(cmsHPROFILE profile)
     return bytes;
 }
 
+// 按像素通道类型安全打开源 ICC 配置文件：若嵌入配置色彩空间与实际缓冲通道不匹配则回退默认标准配置
+CmsProfilePtr openMatchingSourceProfile(const std::vector<std::byte>& srcIcc, bool expectGray)
+{
+    const cmsColorSpaceSignature expectedSpace = expectGray ? cmsSigGrayData : cmsSigRgbData;
+
+    if(!srcIcc.empty())
+    {
+        CmsProfilePtr embedded(cmsOpenProfileFromMem(srcIcc.data(), static_cast<cmsUInt32Number>(srcIcc.size())));
+        if(embedded && cmsGetColorSpace(static_cast<cmsHPROFILE>(embedded.get())) == expectedSpace)
+        {
+            return embedded;
+        }
+    }
+
+    return expectGray
+        ? createTargetProfile(ColorSpaceTarget::Grayscale)
+        : CmsProfilePtr(cmsCreate_sRGBProfile());
+}
+
 } // namespace
 
 // 按配置对图像缓冲执行 ICC 色彩变换
@@ -194,17 +213,7 @@ Result<ImageBuffer> ColorManager::transform(ImageBuffer source, const Conversion
             return Result<ImageBuffer>::ok(std::move(source));
         }
 
-        CmsProfilePtr srcProfile;
-        const auto& srcIcc = source.metadata().iccProfile;
-        if(!srcIcc.empty())
-        {
-            srcProfile.reset(cmsOpenProfileFromMem(srcIcc.data(), static_cast<cmsUInt32Number>(srcIcc.size())));
-        }
-        if(!srcProfile)
-        {
-            srcProfile.reset(cmsCreate_sRGBProfile());
-        }
-
+        CmsProfilePtr srcProfile = openMatchingSourceProfile(source.metadata().iccProfile, false);
         CmsProfilePtr dstProfile = createTargetProfile(ColorSpaceTarget::Grayscale);
         if(!srcProfile || !dstProfile)
         {
@@ -295,18 +304,8 @@ Result<ImageBuffer> ColorManager::transform(ImageBuffer source, const Conversion
         return Result<ImageBuffer>::ok(std::move(source));
     }
 
-    // 构造源配置文件（优先使用源图嵌入 ICC，否则假设 sRGB）
-    CmsProfilePtr srcProfile;
-    const auto& srcIcc = source.metadata().iccProfile;
-    if(!srcIcc.empty())
-    {
-        srcProfile.reset(cmsOpenProfileFromMem(srcIcc.data(), static_cast<cmsUInt32Number>(srcIcc.size())));
-    }
-    if(!srcProfile)
-    {
-        srcProfile.reset(cmsCreate_sRGBProfile());
-    }
-
+    // 构造源配置文件（优先使用与像素通道匹配的嵌入 ICC，否则回退 sRGB）
+    CmsProfilePtr srcProfile = openMatchingSourceProfile(source.metadata().iccProfile, false);
     CmsProfilePtr dstProfile = createTargetProfile(config.colorSpace);
     if(!srcProfile || !dstProfile)
     {

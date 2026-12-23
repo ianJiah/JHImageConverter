@@ -546,6 +546,49 @@ void testV040ImageProcessing(const jh::CodecRegistry& registry)
         JH_CHECK(upRes.hasValue() && upRes.value().width() == 96 && upRes.value().height() == 72, "新增插值算法放大失败");
     }
 
+    // 6. 回归测试：携带灰度 ICC 配置的 RGB8/RGBA8 缓冲（如 TIFF/WebP 灰度图解码后）再次转灰度或转 sRGB 不应失败
+    jh::ImageBuffer rgbWithGrayIcc = createSampleBuffer(16, 12, false);
+    auto grayIccRes = jh::ColorManager::buildTargetProfileBytes(jh::ColorSpaceTarget::Grayscale);
+    JH_CHECK(grayIccRes.hasValue() && !grayIccRes.value().empty(), "生成灰度 ICC 失败");
+    rgbWithGrayIcc.metadata().iccProfile = grayIccRes.value();
+    auto reGrayRes = jh::ColorManager::transform(std::move(rgbWithGrayIcc), grayCfg);
+    JH_CHECK(reGrayRes.hasValue() && reGrayRes.value().pixelFormat() == jh::PixelFormat::Gray8,
+             "携带灰度 ICC 的 RGB8 缓冲再次转灰度失败");
+
+    jh::ImageBuffer rgbaWithGrayIcc = createSampleBuffer(16, 12, true);
+    rgbaWithGrayIcc.metadata().iccProfile = grayIccRes.value();
+    jh::ConversionConfig srgbCfg;
+    srgbCfg.colorSpace = jh::ColorSpaceTarget::SRGB;
+    auto reSrgbRes = jh::ColorManager::transform(std::move(rgbaWithGrayIcc), srgbCfg);
+    JH_CHECK(reSrgbRes.hasValue() && reSrgbRes.value().pixelFormat() == jh::PixelFormat::Rgba8,
+             "携带灰度 ICC 的 RGBA8 缓冲转 sRGB 失败");
+
+    // 7. 灰度 TIFF / WebP 往返解码后再转灰度回归测试
+    const jh::ImageFormat roundTripFmts[] = { jh::ImageFormat::Tiff, jh::ImageFormat::WebP };
+    for(jh::ImageFormat rtFmt : roundTripFmts)
+    {
+        const jh::ICodec* rtCodec = registry.findEncoder(rtFmt);
+        if(rtCodec == nullptr)
+        {
+            continue;
+        }
+        jh::ConversionConfig encCfg;
+        encCfg.targetFormat = rtFmt;
+        encCfg.quality = 85;
+        encCfg.keepIcc = true;
+        auto encRes = rtCodec->encode(g32.value(), encCfg);
+        JH_CHECK(encRes.hasValue(), "编码灰度往返图像失败");
+        const QByteArray bytes = encRes.value();
+        auto decRes = rtCodec->decode({
+            reinterpret_cast<const std::byte*>(bytes.constData()),
+            static_cast<std::size_t>(bytes.size())
+        });
+        JH_CHECK(decRes.hasValue(), "解码灰度往返图像失败");
+        auto secondGray = jh::ColorManager::transform(std::move(decRes.value()), grayCfg);
+        JH_CHECK(secondGray.hasValue() && secondGray.value().pixelFormat() == jh::PixelFormat::Gray8,
+                 "灰度 TIFF/WebP 再次转灰度失败");
+    }
+
     qDebug() << "  [通过] 灰度转换、旋转翻转与新增插值算法全部验证通过！";
 }
 
