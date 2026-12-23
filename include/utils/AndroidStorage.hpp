@@ -2,9 +2,12 @@
 
 #include "core/Result.hpp"
 
+#include <QList>
 #include <QString>
+#include <QUrl>
 
 #include <cstddef>
+#include <functional>
 #include <span>
 
 namespace jh::AndroidStorage
@@ -55,5 +58,11 @@ bool openGallery();
 
 // 在 Android 上检查并请求必要的图片读取/保存权限（非 Android 直接返回 true）
 bool requestStoragePermissions();
+
+// 拉取并清空由系统分享（SEND / SEND_MULTIPLE）传入的待导入图片 URI 列表
+QList<QUrl> takePendingSharedUrls();
+
+// 注册热启动收到系统分享时的通知回调（同时在 Android 上完成 JNI 原生回调注册）
+void setIncomingSharedHandler(std::function<void()> handler);
 
 } // namespace jh::AndroidStorage

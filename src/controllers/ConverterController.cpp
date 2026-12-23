@@ -261,6 +261,19 @@ void ConverterController::addUrls(const QList<QUrl>& urls)
     spawn(scanUrlsAsync(urls, existingPaths, startId, m_lifecycle));
 }
 
+// 拉取并导入 Android 系统分享（SEND / SEND_MULTIPLE）传入的图片
+void ConverterController::importPendingSharedImages()
+{
+    const QList<QUrl> sharedUrls = AndroidStorage::takePendingSharedUrls();
+    if(sharedUrls.isEmpty())
+    {
+        return;
+    }
+
+    qDebug() << "检测到系统分享图片，开始导入队列，数量：" << sharedUrls.size();
+    addUrls(sharedUrls);
+}
+
 // 在 IO 线程池异步执行文件扫描的具名协程函数
 Task<void> ConverterController::scanUrlsAsync(
     QList<QUrl> targetUrls,

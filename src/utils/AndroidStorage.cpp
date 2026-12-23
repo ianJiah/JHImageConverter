@@ -4,6 +4,8 @@
 #include <QFileInfo>
 #include <QUrl>
 
+#include <mutex>
+
 #ifdef Q_OS_ANDROID
 #include <QCoreApplication>
 #include <QJniEnvironment>
@@ -20,6 +22,64 @@ namespace
 // Java 桥接工具类全限定名
 #ifdef Q_OS_ANDROID
 constexpr const char* kBridgeClass = "com/jhstudio/imageconverter/StorageBridge";
+constexpr const char* kMainActivityClass = "com/jhstudio/imageconverter/MainActivity";
+#endif
+
+// 分享热启动回调保护锁与函数对象
+std::mutex g_sharedHandlerMutex;
+std::function<void()> g_sharedHandler;
+
+#ifdef Q_OS_ANDROID
+// JNI 原生回调：由 MainActivity.onNewIntent 触发，转交 C++ 侧回调
+void JNICALL onNativeSharedImagesReceived(JNIEnv* /*env*/, jclass /*clazz*/)
+{
+    std::function<void()> handler;
+    {
+        std::lock_guard<std::mutex> lock(g_sharedHandlerMutex);
+        handler = g_sharedHandler;
+    }
+
+    if(handler)
+    {
+        handler();
+    }
+}
+
+// 将 nativeOnSharedImagesReceived 注册到 Java 层 MainActivity
+void registerMainActivityNatives()
+{
+    static bool registered = false;
+    if(registered)
+    {
+        return;
+    }
+
+    QJniEnvironment env;
+    jclass activityClass = env.findClass(kMainActivityClass);
+    if(activityClass == nullptr)
+    {
+        qWarning() << "未找到 Android MainActivity 类，无法注册分享热启动回调。";
+        env.checkAndClearExceptions();
+        return;
+    }
+
+    const JNINativeMethod methods[] = {
+        {"nativeOnSharedImagesReceived", "()V", reinterpret_cast<void*>(&onNativeSharedImagesReceived)}
+    };
+
+    const jint ret = env->RegisterNatives(activityClass, methods, 1);
+    env->DeleteLocalRef(activityClass);
+    if(ret == JNI_OK)
+    {
+        registered = true;
+        qDebug() << "已成功注册 Android 系统分享热启动 JNI 回调。";
+    }
+    else
+    {
+        qWarning() << "注册 Android 分享 JNI 回调失败，错误码：" << ret;
+        env.checkAndClearExceptions();
+    }
+}
 #endif
 
 // 从 URL 或路径提取基础文件名回退值
@@ -370,6 +430,61 @@ bool requestStoragePermissions()
     ) == JNI_TRUE;
 #else
     return true;
+#endif
+}
+
+// 拉取并清空由系统分享（SEND / SEND_MULTIPLE）传入的待导入图片 URI 列表
+QList<QUrl> takePendingSharedUrls()
+{
+    QList<QUrl> urls;
+#ifdef Q_OS_ANDROID
+    QJniEnvironment env;
+    const QJniObject arrayObj = QJniObject::callStaticObjectMethod(
+        kMainActivityClass,
+        "consumePendingSharedUris",
+        "()[Ljava/lang/String;"
+    );
+    if(!arrayObj.isValid())
+    {
+        env.checkAndClearExceptions();
+        return urls;
+    }
+
+    auto jArray = arrayObj.object<jobjectArray>();
+    const jsize count = env->GetArrayLength(jArray);
+    urls.reserve(count);
+
+    for(jsize i = 0; i < count; ++i)
+    {
+        jobject elem = env->GetObjectArrayElement(jArray, i);
+        if(elem == nullptr)
+        {
+            continue;
+        }
+        const QString uriStr = QJniObject(elem).toString().trimmed();
+        env->DeleteLocalRef(elem);
+        if(!uriStr.isEmpty())
+        {
+            const QUrl url(uriStr);
+            if(url.isValid())
+            {
+                urls.append(url);
+            }
+        }
+    }
+#endif
+    return urls;
+}
+
+// 注册热启动收到系统分享时的通知回调
+void setIncomingSharedHandler(std::function<void()> handler)
+{
+    {
+        std::lock_guard<std::mutex> lock(g_sharedHandlerMutex);
+        g_sharedHandler = std::move(handler);
+    }
+#ifdef Q_OS_ANDROID
+    registerMainActivityNatives();
 #endif
 }
 

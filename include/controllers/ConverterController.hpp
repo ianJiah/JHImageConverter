@@ -100,6 +100,9 @@ public:
     // 接收拖拽或文件选择对话框返回的 URL 列表并在后台线程扫描导入
     Q_INVOKABLE void addUrls(const QList<QUrl>& urls);
 
+    // 拉取并导入 Android 系统分享（SEND / SEND_MULTIPLE）传入的图片
+    Q_INVOKABLE void importPendingSharedImages();
+
     // 设置自定义输出目录（接收 FolderDialog 返回的 URL）
     Q_INVOKABLE void setOutputDirFromUrl(const QUrl& url);
 

@@ -145,6 +145,27 @@ public final class StorageBridge
             }
 
             File outFile = new File(dir, fileName);
+            // 避免旧版系统下同名文件被悄悄覆盖
+            if(outFile.exists())
+            {
+                String base = fileName;
+                String ext = "";
+                int dot = fileName.lastIndexOf('.');
+                if(dot > 0)
+                {
+                    base = fileName.substring(0, dot);
+                    ext = fileName.substring(dot);
+                }
+                for(int idx = 1; idx < 10000; ++idx)
+                {
+                    File candidate = new File(dir, base + "_" + idx + ext);
+                    if(!candidate.exists())
+                    {
+                        outFile = candidate;
+                        break;
+                    }
+                }
+            }
             try(FileOutputStream fos = new FileOutputStream(outFile))
             {
                 fos.write(data);
@@ -192,10 +213,17 @@ public final class StorageBridge
             {
                 if(out == null)
                 {
+                    tryDeleteDocument(resolver, targetUri);
                     return "";
                 }
                 out.write(data);
                 out.flush();
+            }
+            catch(Exception e)
+            {
+                Log.e(TAG, "写入 SAF 输出流失败: " + e.getMessage());
+                tryDeleteDocument(resolver, targetUri);
+                return "";
             }
             return targetUri.toString();
         }
@@ -277,10 +305,19 @@ public final class StorageBridge
         List<String> needed = new ArrayList<>();
         if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         {
-            if(context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES)
-                != PackageManager.PERMISSION_GRANTED)
+            boolean hasFull = context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES)
+                == PackageManager.PERMISSION_GRANTED;
+            // Android 14+ 兼容“仅允许访问所选照片”部分授权模式，不重复弹窗打扰用户
+            boolean hasSelected = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                && context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                    == PackageManager.PERMISSION_GRANTED;
+            if(!hasFull && !hasSelected)
             {
                 needed.add(Manifest.permission.READ_MEDIA_IMAGES);
+                if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+                {
+                    needed.add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED);
+                }
             }
         }
         else
@@ -311,5 +348,18 @@ public final class StorageBridge
         }
 
         return false;
+    }
+
+    // 安全清理 SAF 写入失败后残留的空文档
+    private static void tryDeleteDocument(ContentResolver resolver, Uri documentUri)
+    {
+        try
+        {
+            DocumentsContract.deleteDocument(resolver, documentUri);
+        }
+        catch(Exception e)
+        {
+            Log.w(TAG, "清理失败的 SAF 文档异常: " + e.getMessage());
+        }
     }
 }

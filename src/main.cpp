@@ -12,9 +12,11 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QMetaObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QTimer>
 
 // 程序入口：初始化 Qt 6 应用、注册异步缩略图提供器与业务上下文对象并按平台加载桌面或移动主界面
 int main(int argc, char* argv[])
@@ -69,6 +71,16 @@ int main(int argc, char* argv[])
 
     jh::ConverterController converterController(&taskModel, &conversionSettings);
 
+    // 注册 Android 系统分享热启动回调（通过 QueuedConnection 安全切回主线程）
+    jh::AndroidStorage::setIncomingSharedHandler([&converterController]()
+    {
+        QMetaObject::invokeMethod(
+            &converterController,
+            &jh::ConverterController::importPendingSharedImages,
+            Qt::QueuedConnection
+        );
+    });
+
     QQmlApplicationEngine engine;
     languageManager.attachUiTargets(&engine, &taskModel, &converterController);
 
@@ -100,6 +112,11 @@ int main(int argc, char* argv[])
         : QStringLiteral("Main");
     qDebug() << "启动" << APP_NAME << "版本" << APP_VERSION << "界面入口：" << entryComponent;
     engine.loadFromModule(QStringLiteral("ImageConverter"), entryComponent);
+
+#ifdef Q_OS_ANDROID
+    // 冷启动场景：界面加载就绪后自动拉取系统分享缓存的图片 URI
+    QTimer::singleShot(150, &converterController, &jh::ConverterController::importPendingSharedImages);
+#endif
 
     return app.exec();
 }
