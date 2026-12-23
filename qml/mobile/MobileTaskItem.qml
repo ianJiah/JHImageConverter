@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import ImageConverter
 
-// 移动端任务卡片组件：专为触摸操作优化，无悬停依赖，支持点击查看错误与快捷分享/移除
+// 移动端任务卡片组件：专为触摸操作优化，无悬停依赖，支持点击查看错误、快捷分享、单图重转与移除
 Rectangle {
     id: root
 
@@ -26,9 +26,11 @@ Rectangle {
     readonly property bool isCompleted: root.statusCode === 3
     readonly property bool isFailed: root.statusCode === 4
     readonly property bool isSkipped: root.statusCode === 5
+    readonly property bool isCancelled: root.statusCode === 6
     readonly property bool isProcessing: root.statusCode === 1 || root.statusCode === 2
+    readonly property bool canReconvert: !converterController.isRunning && (root.isCompleted || root.isFailed || root.isSkipped || root.isCancelled)
 
-    implicitHeight: 80
+    implicitHeight: 84
     radius: Theme.radiusCard
     color: Theme.bgCard
     border.width: 1
@@ -37,7 +39,7 @@ Rectangle {
     RowLayout {
         anchors.fill: parent
         anchors.margins: 10
-        spacing: 12
+        spacing: 10
 
         // 圆角异步缩略图
         Rectangle {
@@ -89,7 +91,7 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 6
 
-                // 原格式徽章
+                // 原格式 / 转换方向徽章
                 Rectangle {
                     implicitWidth: srcFmtText.implicitWidth + 10
                     implicitHeight: 18
@@ -172,7 +174,7 @@ Rectangle {
                 Text {
                     visible: (root.isFailed || root.isSkipped) && root.errorMessage.length > 0
                     Layout.fillWidth: true
-                    text: "点此查看原因"
+                    text: qsTr("点此查看原因")
                     font.family: Theme.fontFamily
                     font.pixelSize: 10
                     color: root.isFailed ? Theme.dangerText : Theme.warningText
@@ -181,29 +183,45 @@ Rectangle {
             }
         }
 
-        // 右侧触摸操作区：完成则显示「分享」，否则显示「移除」
+        // 右侧触摸操作区：分享 / 重转 / 移除
         ColumnLayout {
             Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: root.canReconvert ? 88 : 54
             spacing: 4
 
             StyledButton {
                 visible: root.isCompleted && root.outputPath.length > 0
-                implicitWidth: 50
-                implicitHeight: 34
+                Layout.fillWidth: true
+                implicitHeight: 28
                 variant: "secondary"
                 fontSize: 11
-                text: converterController.isAndroid ? "分享" : "定位"
+                text: converterController.isAndroid ? qsTr("分享") : qsTr("定位")
                 onClicked: converterController.shareFile(root.outputPath)
             }
 
-            StyledButton {
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
                 visible: !root.isProcessing
-                implicitWidth: 50
-                implicitHeight: root.isCompleted ? 26 : 34
-                variant: "danger"
-                fontSize: 11
-                text: "移除"
-                onClicked: taskModel.removeTask(root.taskId)
+
+                StyledButton {
+                    visible: root.canReconvert
+                    Layout.fillWidth: true
+                    implicitHeight: root.isCompleted ? 26 : 32
+                    variant: "ghost"
+                    fontSize: 11
+                    text: qsTr("重转")
+                    onClicked: converterController.reconvertTask(root.taskId)
+                }
+
+                StyledButton {
+                    Layout.fillWidth: true
+                    implicitHeight: root.isCompleted ? 26 : 32
+                    variant: "danger"
+                    fontSize: 11
+                    text: qsTr("移除")
+                    onClicked: taskModel.removeTask(root.taskId)
+                }
             }
         }
     }
@@ -211,7 +229,7 @@ Rectangle {
     // 失败/跳过整行点击弹窗提示（代替桌面端 Hover ToolTip）
     MouseArea {
         anchors.fill: parent
-        anchors.rightMargin: 66
+        anchors.rightMargin: root.canReconvert ? 100 : 66
         enabled: (root.isFailed || root.isSkipped) && root.errorMessage.length > 0
         onClicked: root.errorClicked(root.fileName, root.errorMessage)
     }

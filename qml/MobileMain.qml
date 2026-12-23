@@ -4,7 +4,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import ImageConverter
 
-// JHImageConverter 移动端主界面：适配 Android 触摸操作与竖屏布局（可在桌面端用 --mobile 参数预览）
+// JHImageConverter 移动端主界面：适配 Android 触摸操作、安全区域与竖屏布局（可在桌面端用 --mobile 参数预览）
 ApplicationWindow {
     id: mobileWindow
 
@@ -13,7 +13,7 @@ ApplicationWindow {
     height: 844
     minimumWidth: 320
     minimumHeight: 568
-    title: "JHImageConverter - 移动版"
+    title: qsTr("JHImageConverter - 移动版")
     color: Theme.bgWindow
 
     // 当前底部导航标签索引：0=任务队列，1=转换设置
@@ -23,8 +23,43 @@ ApplicationWindow {
     property string errorDialogTitle: ""
     property string errorDialogBody: ""
 
+    // 拦截 Android 系统返回键：优先关闭弹窗或返回任务页，避免误触直接退出
+    onClosing: function(close) {
+        if (errorDialog.opened) {
+            errorDialog.close()
+            close.accepted = false
+            return
+        }
+        if (converterController.isAndroid && mobileWindow.currentTab !== 0) {
+            mobileWindow.currentTab = 0
+            close.accepted = false
+        }
+    }
+
+    // 顶部状态栏安全区衬底（与标题栏同色，适配 Android 15/16 Edge-to-Edge）
+    Rectangle {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: SafeArea.margins.top
+        color: Theme.bgCard
+    }
+
+    // 底部导航手势条安全区衬底（与底部导航栏同色）
+    Rectangle {
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: SafeArea.margins.bottom
+        color: Theme.bgCard
+    }
+
     ColumnLayout {
         anchors.fill: parent
+        anchors.topMargin: SafeArea.margins.top
+        anchors.bottomMargin: SafeArea.margins.bottom
+        anchors.leftMargin: SafeArea.margins.left
+        anchors.rightMargin: SafeArea.margins.right
         spacing: 0
 
         // 顶部简洁移动标题栏
@@ -62,7 +97,7 @@ ApplicationWindow {
                     }
 
                     Text {
-                        text: "v" + converterController.appVersion + " · 输出 " + conversionSettings.targetFormatName
+                        text: qsTr("v%1 · 输出 %2").arg(converterController.appVersion).arg(conversionSettings.targetFormatName)
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         color: Theme.textMuted
@@ -74,7 +109,7 @@ ApplicationWindow {
                     visible: mobileWindow.currentTab === 1
                     Layout.preferredWidth: 116
                     implicitHeight: 32
-                    options: ["精简", "专业"]
+                    options: [qsTr("精简"), qsTr("专业")]
                     currentIndex: conversionSettings.proMode ? 1 : 0
                     onIndexChangedByUser: function(idx) {
                         conversionSettings.proMode = (idx === 1)
@@ -127,7 +162,7 @@ ApplicationWindow {
                     Text {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
-                        text: "添加要转换的图片"
+                        text: qsTr("添加要转换的图片")
                         font.family: Theme.fontFamily
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
@@ -156,7 +191,7 @@ ApplicationWindow {
                                     names.push(defs[i].name)
                                 }
                             }
-                            return "支持 " + names.join(" / ") + "\n批量选择后一键转存至相册"
+                            return qsTr("支持 %1\n批量选择后一键转存至相册").arg(names.join(" / "))
                         }
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontBody
@@ -170,7 +205,7 @@ ApplicationWindow {
                         variant: "primary"
                         cornerRadius: 10
                         fontSize: 15
-                        text: "从相册 / 文件选择图片"
+                        text: qsTr("从相册 / 文件选择图片")
                         onClicked: fileDialog.open()
                     }
                 }
@@ -188,10 +223,10 @@ ApplicationWindow {
                         Layout.rightMargin: 12
                         Layout.topMargin: 10
                         Layout.bottomMargin: 8
-                        spacing: 8
+                        spacing: 6
 
                         Text {
-                            text: "队列（" + taskModel.count + "）"
+                            text: qsTr("队列（%1）").arg(taskModel.count)
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSection
                             font.weight: Font.DemiBold
@@ -200,7 +235,7 @@ ApplicationWindow {
                         }
 
                         StyledButton {
-                            text: "+ 添加"
+                            text: qsTr("+ 添加")
                             variant: "secondary"
                             implicitHeight: 34
                             fontSize: Theme.fontCaption
@@ -209,16 +244,29 @@ ApplicationWindow {
 
                         StyledButton {
                             visible: taskModel.failedCount > 0 && !converterController.isRunning
-                            text: "重试失败"
+                            text: qsTr("重试失败")
                             variant: "ghost"
                             implicitHeight: 34
                             fontSize: Theme.fontCaption
-                            onClicked: taskModel.resetFailedTasks()
+                            onClicked: {
+                                if (taskModel.resetFailedTasks() > 0) {
+                                    converterController.startBatchConvert()
+                                }
+                            }
+                        }
+
+                        StyledButton {
+                            visible: taskModel.completedCount > 0 && !converterController.isRunning
+                            text: qsTr("移除已完成")
+                            variant: "ghost"
+                            implicitHeight: 34
+                            fontSize: Theme.fontCaption
+                            onClicked: taskModel.clearCompleted()
                         }
 
                         StyledButton {
                             visible: !converterController.isRunning
-                            text: "清空"
+                            text: qsTr("清空")
                             variant: "danger"
                             implicitHeight: 34
                             fontSize: Theme.fontCaption
@@ -295,6 +343,22 @@ ApplicationWindow {
                         }
                     }
 
+                    // 图像变换卡片（旋转、翻转、灰度图、透明边缘裁剪）
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: transformSection.implicitHeight + 28
+                        radius: Theme.radiusCard
+                        color: Theme.bgCard
+                        border.width: 1
+                        border.color: Theme.borderSubtle
+
+                        TransformSection {
+                            id: transformSection
+                            anchors.fill: parent
+                            anchors.margins: 14
+                        }
+                    }
+
                     // 尺寸与重采样卡片
                     Rectangle {
                         Layout.fillWidth: true
@@ -344,7 +408,7 @@ ApplicationWindow {
                         }
                     }
 
-                    // 输出位置卡片（移动端适配说明）
+                    // 输出位置与通用偏好卡片
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: outputCol.implicitHeight + 28
@@ -360,7 +424,7 @@ ApplicationWindow {
                             spacing: 10
 
                             Text {
-                                text: "输出位置"
+                                text: qsTr("输出位置")
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSection
                                 font.weight: Font.DemiBold
@@ -369,8 +433,8 @@ ApplicationWindow {
 
                             StyledSwitch {
                                 label: converterController.isAndroid
-                                    ? "保存到系统相册（Pictures/JHImageConverter）"
-                                    : "输出到源文件目录"
+                                    ? qsTr("保存到系统相册（Pictures/JHImageConverter）")
+                                    : qsTr("输出到源文件目录")
                                 checked: conversionSettings.outputToSourceDir
                                 onToggled: function(state) {
                                     conversionSettings.outputToSourceDir = state
@@ -396,7 +460,7 @@ ApplicationWindow {
                                         anchors.rightMargin: 10
                                         text: conversionSettings.outputDir.length > 0
                                             ? conversionSettings.outputDir
-                                            : "请选择输出目录…"
+                                            : qsTr("请选择输出目录…")
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontCaption
                                         color: conversionSettings.outputDir.length > 0 ? Theme.textMain : Theme.textMuted
@@ -406,7 +470,7 @@ ApplicationWindow {
                                 }
 
                                 StyledButton {
-                                    text: "选择"
+                                    text: qsTr("选择")
                                     variant: "secondary"
                                     implicitHeight: 38
                                     onClicked: outputDirDialog.open()
@@ -416,10 +480,10 @@ ApplicationWindow {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 10
-                                visible: conversionSettings.proMode
+                                visible: conversionSettings.proMode && !(converterController.isAndroid && conversionSettings.outputToSourceDir)
 
                                 Text {
-                                    text: "重名处理"
+                                    text: qsTr("重名处理")
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontBody
                                     color: Theme.textMain
@@ -428,10 +492,65 @@ ApplicationWindow {
 
                                 StyledComboBox {
                                     Layout.preferredWidth: 128
-                                    model: ["自动重命名", "覆盖原文件", "跳过"]
+                                    model: [qsTr("自动重命名"), qsTr("覆盖原文件"), qsTr("跳过")]
                                     currentIndex: conversionSettings.conflictPolicy
                                     onActivated: function(idx) {
                                         conversionSettings.conflictPolicy = idx
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: conversionSettings.proMode && converterController.isAndroid && conversionSettings.outputToSourceDir
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: qsTr("保存到系统相册时，重名文件由 Android MediaStore 自动编号避免覆盖。")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 11
+                                color: Theme.textMuted
+                            }
+
+                            StyledSwitch {
+                                visible: conversionSettings.proMode
+                                label: qsTr("仅在体积更小时保存")
+                                description: qsTr("同格式且未改动像素时，若输出未变小则跳过")
+                                checked: conversionSettings.onlyIfSmaller
+                                onToggled: function(state) {
+                                    conversionSettings.onlyIfSmaller = state
+                                }
+                            }
+
+                            // 界面语言切换（与桌面端标题栏联动，实时热更新）
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+
+                                Text {
+                                    text: qsTr("界面语言")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontBody
+                                    color: Theme.textMain
+                                    Layout.fillWidth: true
+                                }
+
+                                StyledComboBox {
+                                    Layout.preferredWidth: 128
+                                    model: languageManager.availableLanguages
+                                    textRole: "label"
+                                    currentIndex: {
+                                        var langs = languageManager.availableLanguages
+                                        for (var i = 0; i < langs.length; ++i) {
+                                            if (langs[i].code === languageManager.currentLanguage) {
+                                                return i
+                                            }
+                                        }
+                                        return 0
+                                    }
+                                    onActivated: function(idx) {
+                                        var langs = languageManager.availableLanguages
+                                        if (idx >= 0 && idx < langs.length) {
+                                            languageManager.setLanguage(langs[idx].code)
+                                        }
                                     }
                                 }
                             }
@@ -441,7 +560,7 @@ ApplicationWindow {
                                 Layout.topMargin: 4
                                 implicitHeight: 38
                                 variant: "ghost"
-                                text: "恢复默认设置"
+                                text: qsTr("恢复默认设置")
                                 onClicked: conversionSettings.resetDefaults()
                             }
                         }
@@ -525,7 +644,7 @@ ApplicationWindow {
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
-                            text: taskModel.count > 0 ? "任务 (" + taskModel.count + ")" : "任务"
+                            text: taskModel.count > 0 ? qsTr("任务 (%1)").arg(taskModel.count) : qsTr("任务")
                             font.family: Theme.fontFamily
                             font.pixelSize: 13
                             font.weight: mobileWindow.currentTab === 0 ? Font.DemiBold : Font.Normal
@@ -559,7 +678,7 @@ ApplicationWindow {
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "转换设置"
+                            text: qsTr("转换设置")
                             font.family: Theme.fontFamily
                             font.pixelSize: 13
                             font.weight: mobileWindow.currentTab === 1 ? Font.DemiBold : Font.Normal
@@ -579,7 +698,7 @@ ApplicationWindow {
     // 多选图片对话框（Android 上调用系统相册/文件选择器）
     FileDialog {
         id: fileDialog
-        title: "选择要转换的图片"
+        title: qsTr("选择要转换的图片")
         fileMode: FileDialog.OpenFiles
         nameFilters: converterController.nameFilters()
         onAccepted: {
@@ -591,7 +710,7 @@ ApplicationWindow {
     // 自定义输出目录对话框
     FolderDialog {
         id: outputDirDialog
-        title: "选择输出目录"
+        title: qsTr("选择输出目录")
         onAccepted: converterController.setOutputDirFromUrl(selectedFolder)
     }
 

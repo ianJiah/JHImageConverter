@@ -370,6 +370,201 @@
     </message>
 </context>
 <context>
+    <name>MobileMain</name>
+    <message>
+        <source>JHImageConverter - 移动版</source>
+        <translation>JHImageConverter - 行動版</translation>
+    </message>
+    <message>
+        <source>v%1 · 输出 %2</source>
+        <translation>v%1 · 輸出 %2</translation>
+    </message>
+    <message>
+        <source>精简</source>
+        <translation>精簡</translation>
+    </message>
+    <message>
+        <source>专业</source>
+        <translation>專業</translation>
+    </message>
+    <message>
+        <source>添加要转换的图片</source>
+        <translation>新增要轉換的圖片</translation>
+    </message>
+    <message>
+        <source>支持 %1
+批量选择后一键转存至相册</source>
+        <translation>支援 %1
+批次選取後一鍵轉存至相簿</translation>
+    </message>
+    <message>
+        <source>从相册 / 文件选择图片</source>
+        <translation>從相簿 / 檔案選取圖片</translation>
+    </message>
+    <message>
+        <source>队列（%1）</source>
+        <translation>佇列（%1）</translation>
+    </message>
+    <message>
+        <source>+ 添加</source>
+        <translation>+ 新增</translation>
+    </message>
+    <message>
+        <source>重试失败</source>
+        <translation>重試失敗</translation>
+    </message>
+    <message>
+        <source>移除已完成</source>
+        <translation>移除已完成</translation>
+    </message>
+    <message>
+        <source>清空</source>
+        <translation>清空</translation>
+    </message>
+    <message>
+        <source>输出位置</source>
+        <translation>輸出位置</translation>
+    </message>
+    <message>
+        <source>保存到系统相册（Pictures/JHImageConverter）</source>
+        <translation>儲存至系統相簿（Pictures/JHImageConverter）</translation>
+    </message>
+    <message>
+        <source>输出到源文件目录</source>
+        <translation>輸出至來源檔案目錄</translation>
+    </message>
+    <message>
+        <source>请选择输出目录…</source>
+        <translation>請選擇輸出目錄…</translation>
+    </message>
+    <message>
+        <source>选择</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>重名处理</source>
+        <translation>重名處理</translation>
+    </message>
+    <message>
+        <source>自动重命名</source>
+        <translation>自動重新命名</translation>
+    </message>
+    <message>
+        <source>覆盖原文件</source>
+        <translation>覆蓋原檔案</translation>
+    </message>
+    <message>
+        <source>跳过</source>
+        <translation>略過</translation>
+    </message>
+    <message>
+        <source>保存到系统相册时，重名文件由 Android MediaStore 自动编号避免覆盖。</source>
+        <translation>儲存至系統相簿時，重名檔案由 Android MediaStore 自動編號避免覆蓋。</translation>
+    </message>
+    <message>
+        <source>仅在体积更小时保存</source>
+        <translation>僅在體積更小時儲存</translation>
+    </message>
+    <message>
+        <source>同格式且未改动像素时，若输出未变小则跳过</source>
+        <translation>同格式且未改動像素時，若輸出未變小則跳過</translation>
+    </message>
+    <message>
+        <source>界面语言</source>
+        <translation>介面語言</translation>
+    </message>
+    <message>
+        <source>恢复默认设置</source>
+        <translation>恢復預設設定</translation>
+    </message>
+    <message>
+        <source>任务 (%1)</source>
+        <translation>任務 (%1)</translation>
+    </message>
+    <message>
+        <source>任务</source>
+        <translation>任務</translation>
+    </message>
+    <message>
+        <source>转换设置</source>
+        <translation>轉換設定</translation>
+    </message>
+    <message>
+        <source>选择要转换的图片</source>
+        <translation>選擇要轉換的圖片</translation>
+    </message>
+    <message>
+        <source>选择输出目录</source>
+        <translation>選擇輸出目錄</translation>
+    </message>
+</context>
+<context>
+    <name>MobileOutputBar</name>
+    <message>
+        <source>格式</source>
+        <translation>格式</translation>
+    </message>
+    <message>
+        <source>正在取消剩余任务…</source>
+        <translation>正在取消剩餘任務…</translation>
+    </message>
+    <message>
+        <source>转换进度</source>
+        <translation>轉換進度</translation>
+    </message>
+    <message>
+        <source>打开相册</source>
+        <translation>開啟相簿</translation>
+    </message>
+    <message>
+        <source>打开目录</source>
+        <translation>開啟目錄</translation>
+    </message>
+    <message>
+        <source>正在取消…</source>
+        <translation>正在取消…</translation>
+    </message>
+    <message>
+        <source>停止转换</source>
+        <translation>停止轉換</translation>
+    </message>
+    <message>
+        <source>开始转换（%1 张 → %2）</source>
+        <translation>開始轉換（%1 張 → %2）</translation>
+    </message>
+    <message>
+        <source>重新转换（%1 张 → %2）</source>
+        <translation>重新轉換（%1 張 → %2）</translation>
+    </message>
+    <message>
+        <source>开始转换</source>
+        <translation>開始轉換</translation>
+    </message>
+</context>
+<context>
+    <name>MobileTaskItem</name>
+    <message>
+        <source>点此查看原因</source>
+        <translation>點此檢視原因</translation>
+    </message>
+    <message>
+        <source>分享</source>
+        <translation>分享</translation>
+    </message>
+    <message>
+        <source>定位</source>
+        <translation>定位</translation>
+    </message>
+    <message>
+        <source>重转</source>
+        <translation>重轉</translation>
+    </message>
+    <message>
+        <source>移除</source>
+        <translation>移除</translation>
+    </message>
+</context>
+<context>
     <name>OutputSection</name>
     <message>
         <location filename="../../qml/sections/OutputSection.qml" line="+15" />

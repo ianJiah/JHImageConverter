@@ -370,6 +370,201 @@
     </message>
 </context>
 <context>
+    <name>MobileMain</name>
+    <message>
+        <source>JHImageConverter - 移动版</source>
+        <translation>JHImageConverter - モバイル版</translation>
+    </message>
+    <message>
+        <source>v%1 · 输出 %2</source>
+        <translation>v%1 · 出力 %2</translation>
+    </message>
+    <message>
+        <source>精简</source>
+        <translation>シンプル</translation>
+    </message>
+    <message>
+        <source>专业</source>
+        <translation>プロ</translation>
+    </message>
+    <message>
+        <source>添加要转换的图片</source>
+        <translation>変換する画像を追加</translation>
+    </message>
+    <message>
+        <source>支持 %1
+批量选择后一键转存至相册</source>
+        <translation>%1 に対応
+一括選択してアルバムへ直接保存</translation>
+    </message>
+    <message>
+        <source>从相册 / 文件选择图片</source>
+        <translation>アルバム / ファイルから画像を選択</translation>
+    </message>
+    <message>
+        <source>队列（%1）</source>
+        <translation>キュー（%1）</translation>
+    </message>
+    <message>
+        <source>+ 添加</source>
+        <translation>+ 追加</translation>
+    </message>
+    <message>
+        <source>重试失败</source>
+        <translation>失敗を再試行</translation>
+    </message>
+    <message>
+        <source>移除已完成</source>
+        <translation>完了を削除</translation>
+    </message>
+    <message>
+        <source>清空</source>
+        <translation>クリア</translation>
+    </message>
+    <message>
+        <source>输出位置</source>
+        <translation>出力先</translation>
+    </message>
+    <message>
+        <source>保存到系统相册（Pictures/JHImageConverter）</source>
+        <translation>アルバムに保存（Pictures/JHImageConverter）</translation>
+    </message>
+    <message>
+        <source>输出到源文件目录</source>
+        <translation>元ファイルと同じフォルダに保存</translation>
+    </message>
+    <message>
+        <source>请选择输出目录…</source>
+        <translation>出力フォルダを選択…</translation>
+    </message>
+    <message>
+        <source>选择</source>
+        <translation>選択</translation>
+    </message>
+    <message>
+        <source>重名处理</source>
+        <translation>同名ファイルの処理</translation>
+    </message>
+    <message>
+        <source>自动重命名</source>
+        <translation>自動で連番リネーム</translation>
+    </message>
+    <message>
+        <source>覆盖原文件</source>
+        <translation>上書き保存</translation>
+    </message>
+    <message>
+        <source>跳过</source>
+        <translation>スキップ</translation>
+    </message>
+    <message>
+        <source>保存到系统相册时，重名文件由 Android MediaStore 自动编号避免覆盖。</source>
+        <translation>アルバム保存時は Android MediaStore により自動で連番が付与されます。</translation>
+    </message>
+    <message>
+        <source>仅在体积更小时保存</source>
+        <translation>小さくなった場合のみ保存</translation>
+    </message>
+    <message>
+        <source>同格式且未改动像素时，若输出未变小则跳过</source>
+        <translation>同一形式で画素変更がない場合、出力が小さくならなければスキップ</translation>
+    </message>
+    <message>
+        <source>界面语言</source>
+        <translation>表示言語</translation>
+    </message>
+    <message>
+        <source>恢复默认设置</source>
+        <translation>初期設定に戻す</translation>
+    </message>
+    <message>
+        <source>任务 (%1)</source>
+        <translation>タスク (%1)</translation>
+    </message>
+    <message>
+        <source>任务</source>
+        <translation>タスク</translation>
+    </message>
+    <message>
+        <source>转换设置</source>
+        <translation>変換設定</translation>
+    </message>
+    <message>
+        <source>选择要转换的图片</source>
+        <translation>変換する画像を選択</translation>
+    </message>
+    <message>
+        <source>选择输出目录</source>
+        <translation>出力フォルダを選択</translation>
+    </message>
+</context>
+<context>
+    <name>MobileOutputBar</name>
+    <message>
+        <source>格式</source>
+        <translation>形式</translation>
+    </message>
+    <message>
+        <source>正在取消剩余任务…</source>
+        <translation>残りのタスクをキャンセル中…</translation>
+    </message>
+    <message>
+        <source>转换进度</source>
+        <translation>変換の進捗</translation>
+    </message>
+    <message>
+        <source>打开相册</source>
+        <translation>アルバムを開く</translation>
+    </message>
+    <message>
+        <source>打开目录</source>
+        <translation>フォルダを開く</translation>
+    </message>
+    <message>
+        <source>正在取消…</source>
+        <translation>キャンセル中…</translation>
+    </message>
+    <message>
+        <source>停止转换</source>
+        <translation>変換を停止</translation>
+    </message>
+    <message>
+        <source>开始转换（%1 张 → %2）</source>
+        <translation>変換開始（%1 枚 → %2）</translation>
+    </message>
+    <message>
+        <source>重新转换（%1 张 → %2）</source>
+        <translation>再変換（%1 枚 → %2）</translation>
+    </message>
+    <message>
+        <source>开始转换</source>
+        <translation>変換開始</translation>
+    </message>
+</context>
+<context>
+    <name>MobileTaskItem</name>
+    <message>
+        <source>点此查看原因</source>
+        <translation>タップして理由を表示</translation>
+    </message>
+    <message>
+        <source>分享</source>
+        <translation>共有</translation>
+    </message>
+    <message>
+        <source>定位</source>
+        <translation>表示</translation>
+    </message>
+    <message>
+        <source>重转</source>
+        <translation>再変換</translation>
+    </message>
+    <message>
+        <source>移除</source>
+        <translation>削除</translation>
+    </message>
+</context>
+<context>
     <name>OutputSection</name>
     <message>
         <location filename="../../qml/sections/OutputSection.qml" line="+15" />

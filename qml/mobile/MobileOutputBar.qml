@@ -60,7 +60,7 @@ Rectangle {
             visible: root.showQuickFormatBar && !converterController.isRunning && root.supportedFormats.length > 0
 
             Text {
-                text: "格式"
+                text: qsTr("格式")
                 font.family: Theme.fontFamily
                 font.pixelSize: 12
                 font.weight: Font.Medium
@@ -133,7 +133,7 @@ Rectangle {
                 Layout.fillWidth: true
 
                 Text {
-                    text: converterController.isCancelling ? "正在取消剩余任务…" : "转换进度"
+                    text: converterController.isCancelling ? qsTr("正在取消剩余任务…") : qsTr("转换进度")
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textSecondary
@@ -202,7 +202,7 @@ Rectangle {
             }
 
             StyledButton {
-                text: converterController.isAndroid ? "打开相册" : "打开目录"
+                text: converterController.isAndroid ? qsTr("打开相册") : qsTr("打开目录")
                 variant: "secondary"
                 implicitHeight: 30
                 fontSize: Theme.fontCaption
@@ -210,7 +210,7 @@ Rectangle {
             }
         }
 
-        // 全宽触摸友好主按钮（48px 高度）
+        // 全宽触摸友好主按钮（48px 高度，支持智能「重新转换」）
         StyledButton {
             Layout.fillWidth: true
             Layout.preferredHeight: 48
@@ -218,17 +218,21 @@ Rectangle {
             fontSize: 15
             cornerRadius: 10
             text: converterController.isCancelling
-                ? "正在取消…"
+                ? qsTr("正在取消…")
                 : (converterController.isRunning
-                    ? "停止转换"
+                    ? qsTr("停止转换")
                     : (taskModel.pendingCount > 0
-                        ? "开始转换（" + taskModel.pendingCount + " 张 → " + conversionSettings.targetFormatName + "）"
-                        : "开始转换"))
+                        ? qsTr("开始转换（%1 张 → %2）").arg(taskModel.pendingCount).arg(conversionSettings.targetFormatName)
+                        : (taskModel.count > 0
+                            ? qsTr("重新转换（%1 张 → %2）").arg(taskModel.count).arg(conversionSettings.targetFormatName)
+                            : qsTr("开始转换"))))
             enabled: !converterController.isCancelling && (taskModel.count > 0 || converterController.isRunning)
             onClicked: {
                 if (converterController.isRunning) {
                     converterController.cancelConvert()
-                } else {
+                } else if (taskModel.pendingCount > 0) {
+                    converterController.startBatchConvert()
+                } else if (taskModel.count > 0 && taskModel.resetAllTasks() > 0) {
                     converterController.startBatchConvert()
                 }
             }
