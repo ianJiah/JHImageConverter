@@ -15,11 +15,12 @@ namespace jh
 class MetadataService
 {
 public:
-    // 从原始源字节流读取 EXIF / XMP 并按配置应用到目标编码字节流；无须改动或出错时安全返回原数据
+    // 从原始源字节流读取 EXIF / XMP 并按配置应用到目标编码字节流；stripThumbnail 为 true 时同时清除旧 EXIF 缩略图
     static QByteArray apply(
         std::span<const std::byte> sourceBytes,
         QByteArray targetBytes,
-        const ConversionConfig& config
+        const ConversionConfig& config,
+        bool stripThumbnail = false
     );
 
     // 读取源图像字节流中的 EXIF Orientation 标签（1~8）；缺失、不支持或读取失败时返回 1

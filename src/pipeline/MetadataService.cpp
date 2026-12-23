@@ -64,11 +64,13 @@ bool MetadataService::isExiv2Enabled() noexcept
 QByteArray MetadataService::apply(
     std::span<const std::byte> sourceBytes,
     QByteArray targetBytes,
-    const ConversionConfig& config)
+    const ConversionConfig& config,
+    bool stripThumbnail)
 {
 #ifndef JH_ENABLE_EXIV2
     (void)sourceBytes;
     (void)config;
+    (void)stripThumbnail;
     return targetBytes;
 #else
     // 若 EXIF 与 XMP 均不保留，直接跳过（编码器默认不写 EXIF/XMP）
@@ -139,6 +141,14 @@ QByteArray MetadataService::apply(
             {
                 exifData.erase(orientIt);
             }
+
+            // 若像素已发生旋转、翻转、裁剪或缩放，清除 EXIF 内嵌的旧缩略图以防止外部查看器显示错乱
+            if(stripThumbnail)
+            {
+                Exiv2::ExifThumb thumb(exifData);
+                thumb.erase();
+            }
+
             dstImage->setExifData(exifData);
         }
         if(hasXmp)
