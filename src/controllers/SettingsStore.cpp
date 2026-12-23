@@ -78,6 +78,7 @@ void SettingsStore::load()
     m_isLoading = true;
 
     if(obj.contains(QStringLiteral("proMode"))) m_settings->setProMode(obj.value(QStringLiteral("proMode")).toBool());
+    if(obj.contains(QStringLiteral("language"))) m_settings->setLanguage(obj.value(QStringLiteral("language")).toString());
     if(obj.contains(QStringLiteral("targetFormat"))) m_settings->setTargetFormat(obj.value(QStringLiteral("targetFormat")).toInt());
     if(obj.contains(QStringLiteral("quality"))) m_settings->setQuality(obj.value(QStringLiteral("quality")).toInt());
     if(obj.contains(QStringLiteral("encoderSpeed"))) m_settings->setEncoderSpeed(obj.value(QStringLiteral("encoderSpeed")).toInt());
@@ -97,6 +98,10 @@ void SettingsStore::load()
     if(obj.contains(QStringLiteral("scalePercent"))) m_settings->setScalePercent(obj.value(QStringLiteral("scalePercent")).toInt());
     if(obj.contains(QStringLiteral("keepAspectRatio"))) m_settings->setKeepAspectRatio(obj.value(QStringLiteral("keepAspectRatio")).toBool());
     if(obj.contains(QStringLiteral("resampleFilter"))) m_settings->setResampleFilter(obj.value(QStringLiteral("resampleFilter")).toInt());
+
+    if(obj.contains(QStringLiteral("rotationDegrees"))) m_settings->setRotationDegrees(obj.value(QStringLiteral("rotationDegrees")).toInt());
+    if(obj.contains(QStringLiteral("flipHorizontal"))) m_settings->setFlipHorizontal(obj.value(QStringLiteral("flipHorizontal")).toBool());
+    if(obj.contains(QStringLiteral("flipVertical"))) m_settings->setFlipVertical(obj.value(QStringLiteral("flipVertical")).toBool());
 
     if(obj.contains(QStringLiteral("keepExif"))) m_settings->setKeepExif(obj.value(QStringLiteral("keepExif")).toBool());
     if(obj.contains(QStringLiteral("keepGps"))) m_settings->setKeepGps(obj.value(QStringLiteral("keepGps")).toBool());
@@ -122,6 +127,7 @@ void SettingsStore::saveNow() const
 
     QJsonObject obj;
     obj.insert(QStringLiteral("proMode"), m_settings->proMode());
+    obj.insert(QStringLiteral("language"), m_settings->language());
     obj.insert(QStringLiteral("targetFormat"), m_settings->targetFormat());
     obj.insert(QStringLiteral("quality"), m_settings->quality());
     obj.insert(QStringLiteral("encoderSpeed"), m_settings->encoderSpeed());
@@ -141,6 +147,10 @@ void SettingsStore::saveNow() const
     obj.insert(QStringLiteral("scalePercent"), m_settings->scalePercent());
     obj.insert(QStringLiteral("keepAspectRatio"), m_settings->keepAspectRatio());
     obj.insert(QStringLiteral("resampleFilter"), m_settings->resampleFilter());
+
+    obj.insert(QStringLiteral("rotationDegrees"), m_settings->rotationDegrees());
+    obj.insert(QStringLiteral("flipHorizontal"), m_settings->flipHorizontal());
+    obj.insert(QStringLiteral("flipVertical"), m_settings->flipVertical());
 
     obj.insert(QStringLiteral("keepExif"), m_settings->keepExif());
     obj.insert(QStringLiteral("keepGps"), m_settings->keepGps());

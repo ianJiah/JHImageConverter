@@ -41,6 +41,28 @@ void ConversionSettings::setProMode(bool value)
     emit settingsChanged();
 }
 
+// 设置界面语言代码（zh_CN / zh_TW / en_US / ja_JP）
+void ConversionSettings::setLanguage(const QString& value)
+{
+    QString normalized = value.trimmed();
+    if(normalized != QLatin1String("zh_CN") &&
+       normalized != QLatin1String("zh_TW") &&
+       normalized != QLatin1String("en_US") &&
+       normalized != QLatin1String("ja_JP"))
+    {
+        normalized = QStringLiteral("zh_CN");
+    }
+
+    if(m_language == normalized)
+    {
+        return;
+    }
+
+    m_language = normalized;
+    emit languageChanged(m_language);
+    emit settingsChanged();
+}
+
 // 设置目标输出格式
 void ConversionSettings::setTargetFormat(int value)
 {
@@ -260,6 +282,48 @@ void ConversionSettings::setResampleFilter(int value)
     }
 
     m_config.resampleFilter = filter;
+    emit settingsChanged();
+}
+
+// 设置顺时针旋转角度（仅接受 0 / 90 / 180 / 270）
+void ConversionSettings::setRotationDegrees(int value)
+{
+    int norm = ((value % 360) + 360) % 360;
+    if(norm != 0 && norm != 90 && norm != 180 && norm != 270)
+    {
+        norm = 0;
+    }
+
+    if(m_config.rotationDegrees == norm)
+    {
+        return;
+    }
+
+    m_config.rotationDegrees = norm;
+    emit settingsChanged();
+}
+
+// 设置是否水平镜像翻转
+void ConversionSettings::setFlipHorizontal(bool value)
+{
+    if(m_config.flipHorizontal == value)
+    {
+        return;
+    }
+
+    m_config.flipHorizontal = value;
+    emit settingsChanged();
+}
+
+// 设置是否垂直镜像翻转
+void ConversionSettings::setFlipVertical(bool value)
+{
+    if(m_config.flipVertical == value)
+    {
+        return;
+    }
+
+    m_config.flipVertical = value;
     emit settingsChanged();
 }
 

@@ -16,6 +16,9 @@ class ConversionSettings : public QObject
     // 界面模式：false 为精简模式，true 为专业模式
     Q_PROPERTY(bool proMode READ proMode WRITE setProMode NOTIFY settingsChanged)
 
+    // 界面语言代码（"zh_CN" / "zh_TW" / "en_US" / "ja_JP"）
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
+
     // 目标输出格式
     Q_PROPERTY(int targetFormat READ targetFormat WRITE setTargetFormat NOTIFY settingsChanged)
     Q_PROPERTY(QString targetFormatName READ targetFormatName NOTIFY settingsChanged)
@@ -42,6 +45,11 @@ class ConversionSettings : public QObject
     Q_PROPERTY(bool keepAspectRatio READ keepAspectRatio WRITE setKeepAspectRatio NOTIFY settingsChanged)
     Q_PROPERTY(int resampleFilter READ resampleFilter WRITE setResampleFilter NOTIFY settingsChanged)
 
+    // 旋转与镜像翻转参数
+    Q_PROPERTY(int rotationDegrees READ rotationDegrees WRITE setRotationDegrees NOTIFY settingsChanged)
+    Q_PROPERTY(bool flipHorizontal READ flipHorizontal WRITE setFlipHorizontal NOTIFY settingsChanged)
+    Q_PROPERTY(bool flipVertical READ flipVertical WRITE setFlipVertical NOTIFY settingsChanged)
+
     // 元数据控制参数
     Q_PROPERTY(bool keepExif READ keepExif WRITE setKeepExif NOTIFY settingsChanged)
     Q_PROPERTY(bool keepGps READ keepGps WRITE setKeepGps NOTIFY settingsChanged)
@@ -67,6 +75,9 @@ public:
     // 各属性读写器
     bool proMode() const { return m_proMode; }
     void setProMode(bool value);
+
+    QString language() const { return m_language; }
+    void setLanguage(const QString& value);
 
     int targetFormat() const { return static_cast<int>(m_config.targetFormat); }
     void setTargetFormat(int value);
@@ -120,6 +131,15 @@ public:
     int resampleFilter() const { return static_cast<int>(m_config.resampleFilter); }
     void setResampleFilter(int value);
 
+    int rotationDegrees() const { return m_config.rotationDegrees; }
+    void setRotationDegrees(int value);
+
+    bool flipHorizontal() const { return m_config.flipHorizontal; }
+    void setFlipHorizontal(bool value);
+
+    bool flipVertical() const { return m_config.flipVertical; }
+    void setFlipVertical(bool value);
+
     bool keepExif() const { return m_config.keepExif; }
     void setKeepExif(bool value);
 
@@ -148,9 +168,13 @@ signals:
     // 任意设置项变更时通知界面更新
     void settingsChanged();
 
+    // 界面语言变更时通知语言管理器热切换翻译
+    void languageChanged(const QString& language);
+
 private:
-    bool m_proMode = false;     // 当前是否处于专业模式
-    ConversionConfig m_config;  // 当前全部转换参数
+    bool m_proMode = false;                     // 当前是否处于专业模式
+    QString m_language = QStringLiteral("zh_CN"); // 当前界面语言代码
+    ConversionConfig m_config;                  // 当前全部转换参数
 };
 
 } // namespace jh
