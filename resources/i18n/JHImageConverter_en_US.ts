@@ -434,6 +434,11 @@
         <translation>Convert (%1)</translation>
     </message>
     <message>
+        <location line="+2" />
+        <source>重新转换（%1 项）</source>
+        <translation>Reconvert (%1)</translation>
+    </message>
+    <message>
         <location line="+1" />
         <source>开始转换</source>
         <translation>Convert</translation>
@@ -548,7 +553,12 @@
 <context>
     <name>TaskItemDelegate</name>
     <message>
-        <location filename="../../qml/components/TaskItemDelegate.qml" line="+182" />
+        <location filename="../../qml/components/TaskItemDelegate.qml" line="+183" />
+        <source>重新转换此图片</source>
+        <translation>Reconvert this image</translation>
+    </message>
+    <message>
+        <location line="+28" />
         <source>在文件夹中定位输出文件</source>
         <translation>Reveal output file in Explorer</translation>
     </message>
@@ -561,7 +571,7 @@
 <context>
     <name>TaskListModel</name>
     <message>
-        <location filename="../../src/models/TaskListModel.cpp" line="+474" />
+        <location filename="../../src/models/TaskListModel.cpp" line="+520" />
         <source>节省 %1%（-%2）</source>
         <translation>Saved %1% (-%2)</translation>
     </message>
@@ -652,12 +662,12 @@
         <translation>Output folder set to: %1</translation>
     </message>
     <message>
-        <location line="+23" />
+        <location line="+20" />
         <source>请先添加需要转换的图片。</source>
         <translation>Please add images to convert first.</translation>
     </message>
     <message>
-        <location line="+9" />
+        <location line="+46" />
         <source>暂未接入 %1 编码器，请选择当前构建已启用的格式。</source>
         <translation>%1 encoder is not available in this build.</translation>
     </message>

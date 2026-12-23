@@ -82,6 +82,12 @@ public:
     // 将队列中全部非待转换任务重置为待转换状态（便于换格式重新转换），返回重置数量
     Q_INVOKABLE int resetAllTasks();
 
+    // 将指定单个任务重置为待转换状态，成功返回 true
+    Q_INVOKABLE bool resetTask(quint64 taskId);
+
+    // 获取指定任务编号的任务快照（不存在则返回空 optional 语义，由 bool 出参标识）
+    bool getTaskById(quint64 taskId, ConvertTask& outTask) const;
+
     // 获取首个已完成任务的输出目录路径（为空表示无已完成任务）
     QString firstCompletedOutputDir() const;
 

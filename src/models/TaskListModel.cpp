@@ -315,6 +315,52 @@ int TaskListModel::resetAllTasks()
     return resetCount;
 }
 
+// 将指定单个任务重置为待转换状态（处理中或排队中任务不可重置）
+bool TaskListModel::resetTask(quint64 taskId)
+{
+    auto it = m_idToRow.constFind(taskId);
+    if(it == m_idToRow.constEnd())
+    {
+        return false;
+    }
+
+    const int row = it.value();
+    ConvertTask& task = m_tasks[row];
+    if(task.status == TaskStatus::Processing || task.status == TaskStatus::Queued)
+    {
+        return false;
+    }
+
+    task.status = TaskStatus::Pending;
+    task.progress = 0;
+    task.outputSize = 0;
+    task.outputPath.clear();
+    task.errorMessage.clear();
+    task.targetFormat = ImageFormat::Unknown;
+
+    const QModelIndex idx = index(row, 0);
+    emit dataChanged(
+        idx,
+        idx,
+        {OutputPathRole, StatusCodeRole, StatusTextRole, ProgressRole, OutputSizeTextRole, ErrorMessageRole, TargetFormatNameRole}
+    );
+    emit summaryChanged();
+    return true;
+}
+
+// 根据任务编号获取任务快照
+bool TaskListModel::getTaskById(quint64 taskId, ConvertTask& outTask) const
+{
+    auto it = m_idToRow.constFind(taskId);
+    if(it == m_idToRow.constEnd())
+    {
+        return false;
+    }
+
+    outTask = m_tasks.at(it.value());
+    return true;
+}
+
 // 获取首个已完成任务的输出目录路径（为空表示无已完成任务）
 QString TaskListModel::firstCompletedOutputDir() const
 {

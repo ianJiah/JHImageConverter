@@ -184,12 +184,16 @@ ColumnLayout {
                 ? qsTr("停止转换")
                 : (taskModel.pendingCount > 0
                     ? qsTr("开始转换（%1 项）").arg(taskModel.pendingCount)
-                    : qsTr("开始转换")))
+                    : (taskModel.count > 0
+                        ? qsTr("重新转换（%1 项）").arg(taskModel.count)
+                        : qsTr("开始转换"))))
         enabled: !converterController.isCancelling && (taskModel.count > 0 || converterController.isRunning)
         onClicked: {
             if (converterController.isRunning) {
                 converterController.cancelConvert()
-            } else {
+            } else if (taskModel.pendingCount > 0) {
+                converterController.startBatchConvert()
+            } else if (taskModel.count > 0 && taskModel.resetAllTasks() > 0) {
                 converterController.startBatchConvert()
             }
         }

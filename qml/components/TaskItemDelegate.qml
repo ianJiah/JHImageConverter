@@ -162,6 +162,35 @@ Rectangle {
             }
         }
 
+        // 单图重新转换按钮（仅对已结束的非运行态任务且悬停时显示）
+        Rectangle {
+            visible: rowHover.hovered && !converterController.isRunning && root.statusCode >= 3
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
+            radius: 4
+            color: retryMouse.containsMouse ? Theme.primarySoft : "transparent"
+
+            Text {
+                anchors.centerIn: parent
+                text: "↻"
+                font.pixelSize: 14
+                font.weight: Font.Medium
+                color: retryMouse.containsMouse ? Theme.primaryText : Theme.textSecondary
+            }
+
+            ToolTip.visible: retryMouse.containsMouse
+            ToolTip.delay: 300
+            ToolTip.text: qsTr("重新转换此图片")
+
+            MouseArea {
+                id: retryMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: converterController.reconvertTask(root.taskId)
+            }
+        }
+
         // 定位文件按钮（已完成优先定位输出文件，否则定位源文件）
         Rectangle {
             visible: rowHover.hovered

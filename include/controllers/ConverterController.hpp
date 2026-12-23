@@ -106,6 +106,9 @@ public:
     // 启动当前队列中的批量转换任务（异步协程管线）
     Q_INVOKABLE void startBatchConvert();
 
+    // 重新转换指定单个任务（仅重跑该图片，不影响队列中其他待转换项）
+    Q_INVOKABLE void reconvertTask(quint64 taskId);
+
     // 取消当前转换任务
     Q_INVOKABLE void cancelConvert();
 
@@ -161,6 +164,9 @@ private:
 
     // 登记一个在途后台协程（在派发协程前调用）
     void beginInFlightTask();
+
+    // 派发指定任务列表进入批量转换协程管线
+    void dispatchBatch(const QList<ConvertTask>& tasks);
 
     // 在 IO 线程池异步执行文件扫描的具名协程函数（避免 lambda 协程悬空捕获）
     Task<void> scanUrlsAsync(

@@ -342,9 +342,6 @@ void ConverterController::startBatchConvert()
         return;
     }
 
-    // 重置取消信号源
-    m_cancelSource = std::stop_source{};
-
     // 获取待转换任务列表
     const QList<ConvertTask> pendingTasks = m_taskModel->getPendingTasks();
     if(pendingTasks.isEmpty())
@@ -354,6 +351,43 @@ void ConverterController::startBatchConvert()
         setStatusMessage(tr("请先添加需要转换的图片。"));
         return;
     }
+
+    dispatchBatch(pendingTasks);
+}
+
+// 重新转换指定单个任务（仅执行这一张图片）
+void ConverterController::reconvertTask(quint64 taskId)
+{
+    if(m_isRunning)
+    {
+        qDebug() << "当前已有转换任务正在运行，忽略单图重转请求！";
+        return;
+    }
+
+    if(!m_taskModel->resetTask(taskId))
+    {
+        return;
+    }
+
+    ConvertTask task;
+    if(!m_taskModel->getTaskById(taskId, task))
+    {
+        return;
+    }
+
+    dispatchBatch({task});
+}
+
+// 派发指定任务列表进入批量转换协程管线
+void ConverterController::dispatchBatch(const QList<ConvertTask>& tasks)
+{
+    if(tasks.isEmpty())
+    {
+        return;
+    }
+
+    // 重置取消信号源
+    m_cancelSource = std::stop_source{};
 
     const ConversionConfig config = m_settings->currentConfig();
     if(m_codecRegistry.findEncoder(config.targetFormat) == nullptr)
@@ -374,7 +408,7 @@ void ConverterController::startBatchConvert()
 
     auto batchState = std::make_shared<BatchState>();
     batchState->batchId = ++m_activeBatchId;
-    batchState->total = static_cast<int>(pendingTasks.size());
+    batchState->total = static_cast<int>(tasks.size());
     m_batchCompleted = 0;
     m_batchTotal = batchState->total;
     emit batchProgressChanged();
@@ -391,7 +425,7 @@ void ConverterController::startBatchConvert()
              << "无损：" << config.lossless;
 
     const std::stop_token stopToken = m_cancelSource.get_token();
-    for(const ConvertTask& task : pendingTasks)
+    for(const ConvertTask& task : tasks)
     {
         // 将任务提交到 C++20 协程调度管线（确保 total 与实际派发数一致）
         beginInFlightTask();
