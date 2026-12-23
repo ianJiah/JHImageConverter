@@ -327,6 +327,18 @@ void ConversionSettings::setFlipVertical(bool value)
     emit settingsChanged();
 }
 
+// 设置是否自动裁剪四周完全透明的边缘像素
+void ConversionSettings::setTrimTransparentBorders(bool value)
+{
+    if(m_config.trimTransparentBorders == value)
+    {
+        return;
+    }
+
+    m_config.trimTransparentBorders = value;
+    emit settingsChanged();
+}
+
 // 设置是否保留 EXIF
 void ConversionSettings::setKeepExif(bool value)
 {

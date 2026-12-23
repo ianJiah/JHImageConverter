@@ -90,4 +90,14 @@ ColumnLayout {
             }
         }
     }
+
+    // 透明边缘自动裁剪开关（仅去除 alpha == 0 的留白边缘，保留纯色背景）
+    StyledSwitch {
+        label: qsTr("裁剪透明边缘")
+        description: qsTr("自动去除图像四周完全透明的留白区域")
+        checked: conversionSettings.trimTransparentBorders
+        onToggled: function(state) {
+            conversionSettings.trimTransparentBorders = state
+        }
+    }
 }

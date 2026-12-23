@@ -49,6 +49,7 @@ class ConversionSettings : public QObject
     Q_PROPERTY(int rotationDegrees READ rotationDegrees WRITE setRotationDegrees NOTIFY settingsChanged)
     Q_PROPERTY(bool flipHorizontal READ flipHorizontal WRITE setFlipHorizontal NOTIFY settingsChanged)
     Q_PROPERTY(bool flipVertical READ flipVertical WRITE setFlipVertical NOTIFY settingsChanged)
+    Q_PROPERTY(bool trimTransparentBorders READ trimTransparentBorders WRITE setTrimTransparentBorders NOTIFY settingsChanged)
 
     // 元数据控制参数
     Q_PROPERTY(bool keepExif READ keepExif WRITE setKeepExif NOTIFY settingsChanged)
@@ -139,6 +140,9 @@ public:
 
     bool flipVertical() const { return m_config.flipVertical; }
     void setFlipVertical(bool value);
+
+    bool trimTransparentBorders() const { return m_config.trimTransparentBorders; }
+    void setTrimTransparentBorders(bool value);
 
     bool keepExif() const { return m_config.keepExif; }
     void setKeepExif(bool value);

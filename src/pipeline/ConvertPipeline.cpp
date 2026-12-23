@@ -3,13 +3,11 @@
 #include "pipeline/ColorManager.hpp"
 #include "pipeline/ImageResizer.hpp"
 #include "pipeline/MetadataService.hpp"
-#include "utils/AndroidStorage.hpp"
+#include "pipeline/OutputReservation.hpp"
 #include "utils/AtomicFile.hpp"
 #include "utils/FormatUtils.hpp"
 
 #include <QDebug>
-#include <QDir>
-#include <QFileInfo>
 
 #include <algorithm>
 
@@ -69,22 +67,7 @@ Task<void> ConvertPipeline::processTask(
 
     report(TaskStatus::Queued, 5);
 
-    // 1. 解析目标输出路径并处理重名冲突策略
-    bool skipped = false;
-    const QString outputPath = resolveOutputPath(task.sourcePath, config, skipped, task.relativePath);
-    if(skipped)
-    {
-        report(TaskStatus::Skipped, 100, 0, QStringLiteral("目标文件已存在，已跳过"));
-        co_return;
-    }
-
-    if(outputPath.isEmpty())
-    {
-        report(TaskStatus::Failed, 0, 0, QStringLiteral("无法生成有效的目标输出路径"));
-        co_return;
-    }
-
-    // 提前校验目标格式编码器是否可用
+    // 1. 提前校验目标格式编码器是否可用（避免无意义的目录创建与预留）
     const ICodec* encoder = m_registry.findEncoder(config.targetFormat);
     if(encoder == nullptr)
     {
@@ -98,7 +81,24 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 2. 异步申请内存背压配额（不阻塞工作线程）
+    // 2. 在并发预留表锁内原子解析并预留目标输出路径（中途取消/失败由 OutputLease 自动回滚）
+    bool skipped = false;
+    OutputLease outputLease = m_outputReservation.allocate(task.sourcePath, config, skipped, task.relativePath);
+    if(skipped)
+    {
+        report(TaskStatus::Skipped, 100, 0, QStringLiteral("目标文件已存在，已跳过"));
+        co_return;
+    }
+
+    if(!outputLease)
+    {
+        report(TaskStatus::Failed, 0, 0, QStringLiteral("无法生成有效的目标输出路径"));
+        co_return;
+    }
+
+    const QString outputPath = outputLease.path();
+
+    // 3. 异步申请内存背压配额（不阻塞工作线程）
     const std::size_t estimatedBytes = estimateMemoryBytes(task);
     MemoryLease memoryLease = co_await m_memoryBudget.acquire(estimatedBytes);
 
@@ -108,7 +108,7 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 3. 切换到 IO 线程池异步读取原图字节
+    // 4. 切换到 IO 线程池异步读取原图字节
     co_await m_ioPool.schedule();
     report(TaskStatus::Processing, 15);
 
@@ -125,7 +125,7 @@ Task<void> ConvertPipeline::processTask(
         static_cast<std::size_t>(encodedInput.size())
     );
 
-    // 4. 基于文件魔数匹配解码器
+    // 5. 基于文件魔数匹配解码器
     const ICodec* decoder = m_registry.findDecoder(inputView);
     if(decoder == nullptr)
     {
@@ -145,7 +145,7 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 5. 申请动态并发槽位并切换到计算线程池执行解码与编码
+    // 6. 申请动态并发槽位并切换到计算线程池执行解码与编码
     const int needSlots = std::max(
         decoder->capabilities().recommendedThreadSlots,
         encoder->capabilities().recommendedThreadSlots
@@ -210,6 +210,26 @@ Task<void> ConvertPipeline::processTask(
         }
         imageBuffer = std::move(transformedResult.value());
     }
+
+    // 透明边缘自动裁剪（放在色彩管理与缩放前，避免无意义的透明区域参与运算或丢失 Alpha）
+    if(config.trimTransparentBorders)
+    {
+        const int beforeW = imageBuffer.width();
+        const int beforeH = imageBuffer.height();
+        auto trimmedResult = ImageBuffer::trimTransparentBorders(std::move(imageBuffer));
+        if(!trimmedResult)
+        {
+            report(TaskStatus::Failed, 0, 0, trimmedResult.error().message);
+            co_return;
+        }
+        imageBuffer = std::move(trimmedResult.value());
+        if(imageBuffer.width() != beforeW || imageBuffer.height() != beforeH)
+        {
+            qDebug() << "已自动裁剪透明边缘：" << task.fileName
+                     << beforeW << "×" << beforeH << "->"
+                     << imageBuffer.width() << "×" << imageBuffer.height();
+        }
+    }
     report(TaskStatus::Processing, 50);
 
     // 色彩管理：执行 ICC 色彩空间转换、渲染意图与黑点补偿（BPC）
@@ -224,13 +244,19 @@ Task<void> ConvertPipeline::processTask(
 
     // 位深兼容兜底：当目标编码器不支持高位深（或非 JXL 的 16 位灰度）或需经过当前 8-bit 重采样器时，安全降采样为 8-bit
     const QSize targetSize = ImageResizer::calculateTargetSize(imageBuffer.width(), imageBuffer.height(), config);
+    const QSize clampedTargetSize = FormatUtils::clampToFormatMaxSide(
+        targetSize.width(),
+        targetSize.height(),
+        encoder->format()
+    );
     const bool willResize = (targetSize.width() != imageBuffer.width() || targetSize.height() != imageBuffer.height());
+    const bool willClampMaxSide = (clampedTargetSize != targetSize);
     const bool is16Bit = (imageBuffer.pixelFormat() == PixelFormat::Gray16 ||
                           imageBuffer.pixelFormat() == PixelFormat::Rgb16 ||
                           imageBuffer.pixelFormat() == PixelFormat::Rgba16);
     const bool gray16Unsupported = (imageBuffer.pixelFormat() == PixelFormat::Gray16 &&
                                     encoder->format() != ImageFormat::Jxl);
-    if(is16Bit && (!encoder->capabilities().supportsHighBitDepth || gray16Unsupported || willResize))
+    if(is16Bit && (!encoder->capabilities().supportsHighBitDepth || gray16Unsupported || willResize || willClampMaxSide))
     {
         auto downResult = ImageBuffer::to8Bit(std::move(imageBuffer));
         if(!downResult)
@@ -249,6 +275,33 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
     imageBuffer = std::move(resizeResult.value());
+
+    // 目标格式最大边长硬上限钳制（如 WebP 16383、AVIF/HEIC 16384、JPEG 65500），防止超长图编码报错
+    const QSize maxSafeSize = FormatUtils::clampToFormatMaxSide(
+        imageBuffer.width(),
+        imageBuffer.height(),
+        encoder->format()
+    );
+    if(maxSafeSize.width() != imageBuffer.width() || maxSafeSize.height() != imageBuffer.height())
+    {
+        qDebug() << "输出尺寸超过" << FormatUtils::formatDisplayName(encoder->format())
+                 << "单边上限，已自动等比钳制：" << task.fileName
+                 << imageBuffer.width() << "×" << imageBuffer.height() << "->"
+                 << maxSafeSize.width() << "×" << maxSafeSize.height();
+        auto clampedResult = ImageResizer::resizeTo(
+            imageBuffer,
+            maxSafeSize.width(),
+            maxSafeSize.height(),
+            config.resampleFilter
+        );
+        if(!clampedResult)
+        {
+            report(TaskStatus::Failed, 0, 0, clampedResult.error().message);
+            co_return;
+        }
+        clampedResult.value().metadata() = std::move(imageBuffer.metadata());
+        imageBuffer = std::move(clampedResult.value());
+    }
     report(TaskStatus::Processing, 70);
 
     if(stopToken.stop_requested())
@@ -288,7 +341,7 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
-    // 6. 切换到 IO 线程池写入目标输出（桌面端原子落盘，Android 兼容 MediaStore / SAF）
+    // 7. 切换到 IO 线程池写入目标输出（桌面端原子落盘，Android 兼容 MediaStore / SAF）
     co_await m_ioPool.schedule();
     report(TaskStatus::Processing, 88);
 
@@ -300,6 +353,8 @@ Task<void> ConvertPipeline::processTask(
         co_return;
     }
 
+    // 原子落盘成功，正式提交并释放输出路径预留
+    outputLease.commit();
     const QString actualOutputPath = writeResult.value();
 
     // 显式归还内存配额（析构也会兜底释放）
@@ -309,128 +364,14 @@ Task<void> ConvertPipeline::processTask(
     report(TaskStatus::Completed, 100, outputSize, QString(), actualOutputPath);
 }
 
-// 根据源路径与输出设置计算最终目标路径
+// 根据源路径与输出设置计算最终目标路径（兼容无锁纯查询）
 QString ConvertPipeline::resolveOutputPath(
     const QString& sourcePath,
     const ConversionConfig& config,
     bool& outSkipped,
     const QString& relativePath)
 {
-    outSkipped = false;
-
-    const QString ext = FormatUtils::formatExtension(config.targetFormat);
-    if(ext.isEmpty())
-    {
-        return QString();
-    }
-
-    // Android content:// 输入或 SAF 目录树输出：生成对应的虚拟输出 URI
-    const bool sourceIsContent = AndroidStorage::isContentUri(sourcePath);
-    const bool outputIsContent = !config.outputToSourceDir && AndroidStorage::isContentUri(config.outputDir);
-    if(sourceIsContent || outputIsContent)
-    {
-        const QString displayName = AndroidStorage::resolveDisplayName(sourcePath);
-        QString baseName = QFileInfo(displayName).completeBaseName();
-        if(baseName.isEmpty())
-        {
-            baseName = QStringLiteral("converted");
-        }
-        const QString outputFileName = QStringLiteral("%1.%2").arg(baseName, ext);
-
-        if(outputIsContent)
-        {
-            return AndroidStorage::makeSafOutputUri(config.outputDir, outputFileName);
-        }
-
-        if(!config.outputToSourceDir && !config.outputDir.isEmpty())
-        {
-            const QDir dir(config.outputDir);
-            QString candidate = dir.filePath(outputFileName);
-            if(!QFileInfo::exists(candidate))
-            {
-                return candidate;
-            }
-            if(config.conflictPolicy == ConflictPolicy::Skip)
-            {
-                outSkipped = true;
-                return QString();
-            }
-            if(config.conflictPolicy == ConflictPolicy::Overwrite)
-            {
-                return candidate;
-            }
-            for(int index = 1; index < 10000; ++index)
-            {
-                candidate = dir.filePath(QStringLiteral("%1_%2.%3").arg(baseName).arg(index).arg(ext));
-                if(!QFileInfo::exists(candidate))
-                {
-                    return candidate;
-                }
-            }
-            return QString();
-        }
-
-#ifdef Q_OS_ANDROID
-        return AndroidStorage::makeMediaStoreOutputUri(outputFileName);
-#else
-        return QString();
-#endif
-    }
-
-    const QFileInfo srcInfo(sourcePath);
-
-    QString baseDir = (!config.outputToSourceDir && !config.outputDir.isEmpty())
-        ? config.outputDir
-        : srcInfo.absolutePath();
-
-    // 在自定义输出目录下按需保留导入文件夹的子目录层级
-    if(!config.outputToSourceDir &&
-       !config.outputDir.isEmpty() &&
-       config.preserveFolderStructure &&
-       !relativePath.isEmpty())
-    {
-        const QString subDir = QFileInfo(relativePath).path();
-        if(!subDir.isEmpty() && subDir != QStringLiteral(".") && !subDir.startsWith(QStringLiteral("..")))
-        {
-            baseDir = QDir(config.outputDir).filePath(subDir);
-        }
-    }
-
-    const QDir dir(baseDir);
-    const QString baseName = srcInfo.completeBaseName();
-    QString candidate = dir.filePath(QStringLiteral("%1.%2").arg(baseName, ext));
-
-    const bool sameAsSource = (QFileInfo(candidate).absoluteFilePath().compare(
-        srcInfo.absoluteFilePath(), Qt::CaseInsensitive) == 0);
-
-    if(!QFileInfo::exists(candidate) && !sameAsSource)
-    {
-        return candidate;
-    }
-
-    // 存在冲突：按用户策略处理
-    if(config.conflictPolicy == ConflictPolicy::Skip && !sameAsSource)
-    {
-        outSkipped = true;
-        return QString();
-    }
-
-    if(config.conflictPolicy == ConflictPolicy::Overwrite && !sameAsSource)
-    {
-        return candidate;
-    }
-
-    // 默认自动重命名（也用于防止同格式转换原地覆盖原图）
-    for(int index = 1; index < 10000; ++index)
-    {
-        candidate = dir.filePath(QStringLiteral("%1_%2.%3").arg(baseName).arg(index).arg(ext));
-        if(!QFileInfo::exists(candidate))
-        {
-            return candidate;
-        }
-    }
-
-    return QString();
+    return OutputReservation::resolveCandidate(sourcePath, config, outSkipped, relativePath);
 }
 
 // 估算解码后图像驻留内存字节数

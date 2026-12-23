@@ -8,7 +8,9 @@
 #include "pipeline/ConvertPipeline.hpp"
 #include "pipeline/ImageResizer.hpp"
 #include "pipeline/MetadataService.hpp"
+#include "pipeline/OutputReservation.hpp"
 #include "utils/AtomicFile.hpp"
+#include "utils/FormatUtils.hpp"
 
 #ifdef JH_ENABLE_EXIV2
 #include <exiv2/exiv2.hpp>
@@ -16,10 +18,16 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
 #include <QTemporaryDir>
 
 #include <cstdlib>
+#include <mutex>
 #include <stop_token>
+#include <thread>
+#include <vector>
 
 namespace
 {
@@ -592,6 +600,292 @@ void testV040ImageProcessing(const jh::CodecRegistry& registry)
     qDebug() << "  [通过] 灰度转换、旋转翻转与新增插值算法全部验证通过！";
 }
 
+// 测试第三批功能：输出路径并发预留表、格式最大边长钳制、透明边缘裁剪
+void testBatchThreeFeatures(const jh::CodecRegistry& registry)
+{
+    qDebug() << "[8] 测试输出路径并发预留表、格式最大边长钳制与透明边缘裁剪...";
+
+    // 1. 输出路径并发预留表：多线程竞态、回滚清理、共享空目录回收与 Overwrite 保护
+    {
+        QTemporaryDir tempDir;
+        JH_CHECK(tempDir.isValid(), "无法创建并发预留测试临时目录");
+
+        jh::OutputReservation reservation;
+        jh::ConversionConfig cfg;
+        cfg.targetFormat = jh::ImageFormat::WebP;
+        cfg.outputToSourceDir = false;
+        cfg.outputDir = tempDir.filePath(QStringLiteral("out"));
+        cfg.conflictPolicy = jh::ConflictPolicy::Rename;
+
+        // 1a. 同名异扩展名并发分配，必须得到互不冲突的路径
+        bool skipA = false;
+        bool skipB = false;
+        jh::OutputLease leaseA = reservation.allocate(tempDir.filePath(QStringLiteral("dir1/same.png")), cfg, skipA);
+        jh::OutputLease leaseB = reservation.allocate(tempDir.filePath(QStringLiteral("dir2/same.jpg")), cfg, skipB);
+        JH_CHECK(!skipA && !skipB && leaseA && leaseB, "并发预留不应失败或跳过");
+        JH_CHECK(leaseA.path() != leaseB.path(), "同名异源并发分配必须获得不同输出路径");
+        JH_CHECK(reservation.reservedCount() == 2, "预留表当前应持有 2 条记录");
+
+        // 1b. 模拟 leaseA 写出半成品后失败回滚，文件被删除但 leaseB 仍在同一目录下所以目录不被删除
+        JH_CHECK(jh::AtomicFile::writeAllBytes(leaseA.path(), QByteArray("partial")).hasValue(), "写入模拟半成品失败");
+        JH_CHECK(QFileInfo::exists(leaseA.path()), "半成品文件应存在");
+        leaseA.rollback();
+        JH_CHECK(!QFileInfo::exists(leaseA.path()), "回滚后应清理独占半成品文件");
+        JH_CHECK(QDir(cfg.outputDir).exists(), "同目录仍有在途租约时不应删除目录");
+        JH_CHECK(reservation.reservedCount() == 1, "回滚后应剩余 1 条预留");
+
+        // 1c. leaseB 也回滚，此时新建目录彻底变空，应被自动回收
+        leaseB.rollback();
+        JH_CHECK(reservation.reservedCount() == 0, "全部回滚后预留表应为空");
+        JH_CHECK(!QDir(cfg.outputDir).exists(), "全部租约失败且目录为空时应自动回收新建目录");
+        JH_CHECK(reservation.trackedDirectoryCount() == 0, "目录回收后不应残留追踪记录");
+
+        // 1d. Overwrite 模式下原本已存在的文件在回滚时绝不能被误删
+        const QString existingFile = tempDir.filePath(QStringLiteral("existing.webp"));
+        JH_CHECK(jh::AtomicFile::writeAllBytes(existingFile, QByteArray("keep-me")).hasValue(), "创建已有文件失败");
+        jh::ConversionConfig overwriteCfg = cfg;
+        overwriteCfg.outputDir = tempDir.path();
+        overwriteCfg.conflictPolicy = jh::ConflictPolicy::Overwrite;
+        bool skipOw = false;
+        jh::OutputLease leaseOw = reservation.allocate(tempDir.filePath(QStringLiteral("existing.png")), overwriteCfg, skipOw);
+        JH_CHECK(!skipOw && leaseOw && leaseOw.path() == existingFile, "Overwrite 应命中已有文件");
+        leaseOw.rollback();
+        JH_CHECK(QFileInfo::exists(existingFile), "Overwrite 原有文件在回滚时绝不能被删除");
+        JH_CHECK(reservation.reservedCount() == 0, "Overwrite 回滚后应释放预留");
+
+        // 1e. 8 线程并发抢占同一输出名，必须全部唯一且无泄漏
+        const QString raceDir = tempDir.filePath(QStringLiteral("race"));
+        jh::ConversionConfig raceCfg = cfg;
+        raceCfg.outputDir = raceDir;
+        std::mutex collectMutex;
+        QSet<QString> allocatedPaths;
+        std::vector<jh::OutputLease> raceLeases;
+        std::vector<std::thread> threads;
+        threads.reserve(8);
+        for(int i = 0; i < 8; ++i)
+        {
+            threads.emplace_back([&, i]()
+            {
+                bool s = false;
+                jh::OutputLease lease = reservation.allocate(
+                    tempDir.filePath(QStringLiteral("src_%1/dup.png").arg(i)),
+                    raceCfg,
+                    s
+                );
+                std::lock_guard<std::mutex> lock(collectMutex);
+                JH_CHECK(!s && lease, "并发抢占应全部成功分配");
+                allocatedPaths.insert(lease.path());
+                raceLeases.push_back(std::move(lease));
+            });
+        }
+        for(auto& t : threads)
+        {
+            t.join();
+        }
+        JH_CHECK(allocatedPaths.size() == 8, "8 线程并发分配的输出路径必须全部唯一");
+        JH_CHECK(reservation.reservedCount() == 8, "8 线程持有期间预留计数应为 8");
+
+        // 模拟全部成功落盘并 commit
+        for(auto& lease : raceLeases)
+        {
+            JH_CHECK(jh::AtomicFile::writeAllBytes(lease.path(), QByteArray("ok")).hasValue(), "写入并发输出失败");
+            lease.commit();
+        }
+        JH_CHECK(reservation.reservedCount() == 0, "全部提交后预留表应归零");
+        JH_CHECK(reservation.trackedDirectoryCount() == 0, "全部提交后目录追踪集合应归零");
+
+        // 1f. 多级子目录新建与失败整体回收
+        jh::ConversionConfig nestedCfg = cfg;
+        nestedCfg.outputDir = tempDir.filePath(QStringLiteral("nested_root"));
+        nestedCfg.preserveFolderStructure = true;
+        bool skipNested = false;
+        jh::OutputLease nestedLease = reservation.allocate(
+            tempDir.filePath(QStringLiteral("a/b/photo.png")),
+            nestedCfg,
+            skipNested,
+            QStringLiteral("a/b/photo.png")
+        );
+        JH_CHECK(!skipNested && nestedLease, "多级目录预留失败");
+        JH_CHECK(QDir(tempDir.filePath(QStringLiteral("nested_root/a/b"))).exists(), "应自动创建多级子目录");
+        nestedLease.rollback();
+        JH_CHECK(!QDir(tempDir.filePath(QStringLiteral("nested_root"))).exists(), "失败回滚后应逐级回收空目录");
+    }
+
+    // 2. 格式最大边长钳制校验
+    {
+        JH_CHECK(jh::FormatUtils::maxSideForFormat(jh::ImageFormat::WebP) == 16383, "WebP 最大边长应为 16383");
+        JH_CHECK(jh::FormatUtils::maxSideForFormat(jh::ImageFormat::Jpeg) == 65500, "JPEG 最大边长应为 65500");
+        JH_CHECK(jh::FormatUtils::maxSideForFormat(jh::ImageFormat::Avif) == 16384, "AVIF 最大边长应为 16384");
+        JH_CHECK(jh::FormatUtils::maxSideForFormat(jh::ImageFormat::Heic) == 16384, "HEIC 最大边长应为 16384");
+        JH_CHECK(jh::FormatUtils::maxSideForFormat(jh::ImageFormat::Png) == 0, "PNG 不应限制实用边长");
+
+        const QSize webpClamped = jh::FormatUtils::clampToFormatMaxSide(20000, 4000, jh::ImageFormat::WebP);
+        JH_CHECK(webpClamped == QSize(16383, 3276), "WebP 超限尺寸钳制结果错误");
+
+        const QSize avifClamped = jh::FormatUtils::clampToFormatMaxSide(2000, 20000, jh::ImageFormat::Avif);
+        JH_CHECK(avifClamped == QSize(1638, 16384), "AVIF 超限尺寸钳制结果错误");
+
+        const QSize jpgClamped = jh::FormatUtils::clampToFormatMaxSide(70000, 7000, jh::ImageFormat::Jpeg);
+        JH_CHECK(jpgClamped == QSize(65500, 6550), "JPEG 超限尺寸钳制结果错误");
+
+        const QSize untouched = jh::FormatUtils::clampToFormatMaxSide(1920, 1080, jh::ImageFormat::WebP);
+        JH_CHECK(untouched == QSize(1920, 1080), "未超限尺寸不应被修改");
+    }
+
+    // 3. 透明边缘裁剪校验（Rgba8 / Rgba16 / 全透明 / 无留白 / Rgb8）
+    {
+        // 3a. Rgba8: 20x16 图像，仅在 [5..12] x [3..9] 区域有非透明像素（宽 8，高 7）
+        auto rgbaRes = jh::ImageBuffer::allocate(20, 16, jh::PixelFormat::Rgba8, 8);
+        JH_CHECK(rgbaRes.hasValue(), "分配 Rgba8 裁剪测试图失败");
+        jh::ImageBuffer rgba = std::move(rgbaRes.value());
+        for(int y = 0; y < 16; ++y)
+        {
+            unsigned char* row = reinterpret_cast<unsigned char*>(rgba.mutableRow(y).data());
+            for(int x = 0; x < 20; ++x)
+            {
+                // 四周填充“纯白但完全透明”的像素，验证不会误留也不会受 RGB 值干扰
+                row[x * 4 + 0] = 255;
+                row[x * 4 + 1] = 255;
+                row[x * 4 + 2] = 255;
+                row[x * 4 + 3] = 0;
+            }
+        }
+        for(int y = 3; y <= 9; ++y)
+        {
+            unsigned char* row = reinterpret_cast<unsigned char*>(rgba.mutableRow(y).data());
+            for(int x = 5; x <= 12; ++x)
+            {
+                row[x * 4 + 0] = 20;
+                row[x * 4 + 1] = 180;
+                row[x * 4 + 2] = 120;
+                row[x * 4 + 3] = 255;
+            }
+        }
+        rgba.metadata().iccProfile = {std::byte{0xAA}, std::byte{0xBB}};
+
+        auto trimmedRes = jh::ImageBuffer::trimTransparentBorders(std::move(rgba));
+        JH_CHECK(trimmedRes.hasValue(), "Rgba8 透明边缘裁剪失败");
+        const jh::ImageBuffer& trimmed = trimmedRes.value();
+        JH_CHECK(trimmed.width() == 8 && trimmed.height() == 7, "Rgba8 裁剪后包围盒尺寸错误");
+        JH_CHECK(trimmed.metadata().iccProfile.size() == 2, "裁剪后应保留元数据 ICC");
+        const unsigned char* cornerPx = reinterpret_cast<const unsigned char*>(trimmed.row(0).data());
+        JH_CHECK(cornerPx[0] == 20 && cornerPx[1] == 180 && cornerPx[2] == 120 && cornerPx[3] == 255,
+                 "裁剪后左上角像素内容不正确");
+
+        // 3b. Rgba16: 10x8 图像，仅 [2..5] x [1..4] 非透明（宽 4，高 4）
+        auto rgba16Res = jh::ImageBuffer::allocate(10, 8, jh::PixelFormat::Rgba16, 16);
+        JH_CHECK(rgba16Res.hasValue(), "分配 Rgba16 裁剪测试图失败");
+        jh::ImageBuffer rgba16 = std::move(rgba16Res.value());
+        for(int y = 1; y <= 4; ++y)
+        {
+            auto* row = reinterpret_cast<std::uint16_t*>(rgba16.mutableRow(y).data());
+            for(int x = 2; x <= 5; ++x)
+            {
+                row[x * 4 + 0] = 10000;
+                row[x * 4 + 1] = 30000;
+                row[x * 4 + 2] = 50000;
+                row[x * 4 + 3] = 65535;
+            }
+        }
+        auto trim16Res = jh::ImageBuffer::trimTransparentBorders(std::move(rgba16));
+        JH_CHECK(trim16Res.hasValue() && trim16Res.value().width() == 4 && trim16Res.value().height() == 4,
+                 "Rgba16 透明边缘裁剪尺寸错误");
+
+        // 3c. 全图完全透明应保持原尺寸
+        auto allTransRes = jh::ImageBuffer::allocate(12, 10, jh::PixelFormat::Rgba8, 8);
+        JH_CHECK(allTransRes.hasValue(), "分配全透明测试图失败");
+        auto allTransTrim = jh::ImageBuffer::trimTransparentBorders(std::move(allTransRes.value()));
+        JH_CHECK(allTransTrim.hasValue() && allTransTrim.value().width() == 12 && allTransTrim.value().height() == 10,
+                 "全透明图像裁剪后应保持原尺寸");
+
+        // 3d. 无透明通道 Rgb8 直接保留原图
+        jh::ImageBuffer rgbSample = createSampleBuffer(15, 11, false);
+        auto rgbTrim = jh::ImageBuffer::trimTransparentBorders(std::move(rgbSample));
+        JH_CHECK(rgbTrim.hasValue() && rgbTrim.value().width() == 15 && rgbTrim.value().height() == 11,
+                 "RGB 无透明通道裁剪后应保持原尺寸");
+
+        // 3e. ConvertPipeline 端到端验证：带透明边缘的 PNG 开启裁剪后转 PNG
+        const jh::ICodec* pngCodec = registry.findByFormat(jh::ImageFormat::Png);
+        if(pngCodec != nullptr)
+        {
+            QTemporaryDir pipeDir;
+            JH_CHECK(pipeDir.isValid(), "无法创建裁剪流水线测试目录");
+
+            auto srcRes = jh::ImageBuffer::allocate(32, 24, jh::PixelFormat::Rgba8, 8);
+            JH_CHECK(srcRes.hasValue(), "分配端到端裁剪测试图失败");
+            jh::ImageBuffer srcImg = std::move(srcRes.value());
+            for(int y = 6; y < 18; ++y)
+            {
+                unsigned char* row = reinterpret_cast<unsigned char*>(srcImg.mutableRow(y).data());
+                for(int x = 8; x < 24; ++x)
+                {
+                    row[x * 4 + 0] = 60;
+                    row[x * 4 + 1] = 200;
+                    row[x * 4 + 2] = 150;
+                    row[x * 4 + 3] = 255;
+                }
+            }
+
+            jh::ConversionConfig encCfg;
+            encCfg.targetFormat = jh::ImageFormat::Png;
+            auto encodedSrc = pngCodec->encode(srcImg, encCfg);
+            JH_CHECK(encodedSrc.hasValue(), "编码源 PNG 失败");
+            const QString srcPath = pipeDir.filePath(QStringLiteral("padded.png"));
+            JH_CHECK(jh::AtomicFile::writeAllBytes(srcPath, encodedSrc.value()).hasValue(), "写入源 PNG 失败");
+
+            jh::ThreadPool computePool(2);
+            jh::IoPool ioPool(1);
+            jh::MemoryBudget budget(32ULL * 1024ULL * 1024ULL, &computePool);
+            jh::ConvertPipeline pipeline(computePool, ioPool, budget, registry);
+
+            jh::ConvertTask task;
+            task.id = 9001;
+            task.sourcePath = srcPath;
+            task.fileName = QStringLiteral("padded.png");
+            task.sourceFormat = jh::ImageFormat::Png;
+            task.width = 32;
+            task.height = 24;
+            task.fileSize = encodedSrc.value().size();
+
+            jh::ConversionConfig pipeCfg;
+            pipeCfg.targetFormat = jh::ImageFormat::Png;
+            pipeCfg.outputToSourceDir = false;
+            pipeCfg.outputDir = pipeDir.filePath(QStringLiteral("trimmed"));
+            pipeCfg.trimTransparentBorders = true;
+
+            jh::TaskStatus lastStatus = jh::TaskStatus::Pending;
+            QString outPath;
+            std::stop_source stopSrc;
+            jh::syncWait(pipeline.processTask(
+                task,
+                pipeCfg,
+                stopSrc.get_token(),
+                [&](quint64, jh::TaskStatus status, int, qint64, const QString&, const QString& resolved)
+                {
+                    lastStatus = status;
+                    if(!resolved.isEmpty())
+                    {
+                        outPath = resolved;
+                    }
+                }
+            ));
+
+            JH_CHECK(lastStatus == jh::TaskStatus::Completed && !outPath.isEmpty(), "裁剪端到端转换失败");
+            JH_CHECK(pipeline.outputReservation().reservedCount() == 0, "流水线完成后预留表应归零");
+            auto outBytes = jh::AtomicFile::readAllBytes(outPath);
+            JH_CHECK(outBytes.hasValue(), "读取裁剪输出 PNG 失败");
+            auto outImg = pngCodec->decode({
+                reinterpret_cast<const std::byte*>(outBytes.value().constData()),
+                static_cast<std::size_t>(outBytes.value().size())
+            });
+            JH_CHECK(outImg.hasValue() && outImg.value().width() == 16 && outImg.value().height() == 12,
+                     "端到端裁剪后 PNG 尺寸应为 16x12");
+        }
+    }
+
+    qDebug() << "  [通过] 输出路径并发预留表、格式最大边长钳制与透明边缘裁剪全部验证通过！";
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -606,6 +900,7 @@ int main(int argc, char* argv[])
     testBatchOneFixes(registry);
     testBatchTwoFeatures(registry);
     testV040ImageProcessing(registry);
+    testBatchThreeFeatures(registry);
 
     qDebug() << "全部 M4 高级处理与新格式测试通过！";
     return 0;

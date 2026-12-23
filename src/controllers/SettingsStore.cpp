@@ -102,6 +102,7 @@ void SettingsStore::load()
     if(obj.contains(QStringLiteral("rotationDegrees"))) m_settings->setRotationDegrees(obj.value(QStringLiteral("rotationDegrees")).toInt());
     if(obj.contains(QStringLiteral("flipHorizontal"))) m_settings->setFlipHorizontal(obj.value(QStringLiteral("flipHorizontal")).toBool());
     if(obj.contains(QStringLiteral("flipVertical"))) m_settings->setFlipVertical(obj.value(QStringLiteral("flipVertical")).toBool());
+    if(obj.contains(QStringLiteral("trimTransparentBorders"))) m_settings->setTrimTransparentBorders(obj.value(QStringLiteral("trimTransparentBorders")).toBool());
 
     if(obj.contains(QStringLiteral("keepExif"))) m_settings->setKeepExif(obj.value(QStringLiteral("keepExif")).toBool());
     if(obj.contains(QStringLiteral("keepGps"))) m_settings->setKeepGps(obj.value(QStringLiteral("keepGps")).toBool());
@@ -151,6 +152,7 @@ void SettingsStore::saveNow() const
     obj.insert(QStringLiteral("rotationDegrees"), m_settings->rotationDegrees());
     obj.insert(QStringLiteral("flipHorizontal"), m_settings->flipHorizontal());
     obj.insert(QStringLiteral("flipVertical"), m_settings->flipVertical());
+    obj.insert(QStringLiteral("trimTransparentBorders"), m_settings->trimTransparentBorders());
 
     obj.insert(QStringLiteral("keepExif"), m_settings->keepExif());
     obj.insert(QStringLiteral("keepGps"), m_settings->keepGps());

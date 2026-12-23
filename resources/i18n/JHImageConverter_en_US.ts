@@ -626,6 +626,16 @@
         <source>将 RGB / RGBA 图像转换为单通道灰度输出</source>
         <translation>Convert RGB / RGBA images to single-channel grayscale</translation>
     </message>
+    <message>
+        <location line="+14" />
+        <source>裁剪透明边缘</source>
+        <translation>Trim Transparent Borders</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>自动去除图像四周完全透明的留白区域</source>
+        <translation>Automatically crop fully transparent margins around the image</translation>
+    </message>
 </context>
 <context>
     <name>jh::ConverterController</name>

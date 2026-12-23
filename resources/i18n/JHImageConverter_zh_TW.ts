@@ -626,6 +626,16 @@
         <source>将 RGB / RGBA 图像转换为单通道灰度输出</source>
         <translation>將 RGB / RGBA 影像轉換為單通道灰階輸出</translation>
     </message>
+    <message>
+        <location line="+14" />
+        <source>裁剪透明边缘</source>
+        <translation>裁剪透明邊緣</translation>
+    </message>
+    <message>
+        <location line="+1" />
+        <source>自动去除图像四周完全透明的留白区域</source>
+        <translation>自動去除影像四周完全透明的留白區域</translation>
+    </message>
 </context>
 <context>
     <name>jh::ConverterController</name>

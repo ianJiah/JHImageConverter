@@ -6,6 +6,7 @@
 #include "async/ThreadPool.hpp"
 #include "codec/CodecRegistry.hpp"
 #include "core/Types.hpp"
+#include "pipeline/OutputReservation.hpp"
 
 #include <QString>
 
@@ -56,11 +57,18 @@ public:
     // 估算解码后图像驻留内存字节数（用于 MemoryBudget 背压申请）
     static std::size_t estimateMemoryBytes(const ConvertTask& task) noexcept;
 
+    // 访问内部输出路径并发预留表（供测试校验并发无冲突与无泄漏）
+    const OutputReservation& outputReservation() const noexcept
+    {
+        return m_outputReservation;
+    }
+
 private:
-    ThreadPool& m_computePool;          // 计算线程池
-    IoPool& m_ioPool;                   // IO 线程池
-    MemoryBudget& m_memoryBudget;       // 内存背压控制器
-    const CodecRegistry& m_registry;    // 编解码器注册表
+    ThreadPool& m_computePool;                  // 计算线程池
+    IoPool& m_ioPool;                           // IO 线程池
+    MemoryBudget& m_memoryBudget;               // 内存背压控制器
+    const CodecRegistry& m_registry;            // 编解码器注册表
+    mutable OutputReservation m_outputReservation; // 输出路径并发预留表
 };
 
 } // namespace jh

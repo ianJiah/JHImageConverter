@@ -142,6 +142,7 @@ struct ConversionConfig
     int rotationDegrees = 0;                                // 顺时针旋转角度（0 / 90 / 180 / 270）
     bool flipHorizontal = false;                            // 是否水平镜像翻转
     bool flipVertical = false;                              // 是否垂直镜像翻转
+    bool trimTransparentBorders = false;                    // 是否自动裁剪四周完全透明的边缘像素
 
     bool keepExif = true;                                   // 是否保留 EXIF 信息
     bool keepGps = false;                                   // 是否保留 GPS 位置信息
