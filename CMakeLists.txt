@@ -63,6 +63,7 @@ set(PROJECT_HEADERS
     include/pipeline/ImageResizer.hpp
     include/pipeline/MetadataService.hpp
     include/pipeline/OutputReservation.hpp
+    include/pipeline/SizeFitter.hpp
     include/models/TaskListModel.hpp
     include/models/ConversionSettings.hpp
     include/controllers/ConverterController.hpp
@@ -91,6 +92,7 @@ set(PROJECT_SOURCES
     src/pipeline/ImageResizer.cpp
     src/pipeline/MetadataService.cpp
     src/pipeline/OutputReservation.cpp
+    src/pipeline/SizeFitter.cpp
     src/models/TaskListModel.cpp
     src/models/ConversionSettings.cpp
     src/controllers/ConverterController.cpp
@@ -322,6 +324,7 @@ if(JH_BUILD_TESTS AND NOT ANDROID)
         src/pipeline/ImageResizer.cpp
         src/pipeline/MetadataService.cpp
         src/pipeline/OutputReservation.cpp
+        src/pipeline/SizeFitter.cpp
         src/utils/AndroidStorage.cpp
         src/utils/AtomicFile.cpp
         src/utils/CpuInfo.cpp
@@ -353,6 +356,7 @@ if(JH_BUILD_TESTS AND NOT ANDROID)
         src/pipeline/ImageResizer.cpp
         src/pipeline/MetadataService.cpp
         src/pipeline/OutputReservation.cpp
+        src/pipeline/SizeFitter.cpp
         src/utils/AndroidStorage.cpp
         src/utils/AtomicFile.cpp
         src/utils/CpuInfo.cpp
