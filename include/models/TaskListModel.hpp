@@ -123,6 +123,9 @@ public:
     // 获取全部已完成任务的体积变化汇总文本
     QString savingsSummary() const;
 
+    // 语言切换后刷新所有任务状态文案与体积汇总
+    Q_INVOKABLE void refreshTranslations();
+
 signals:
     // 任务总数发生变化
     void countChanged();

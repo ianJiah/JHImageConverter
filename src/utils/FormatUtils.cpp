@@ -1,5 +1,6 @@
 #include "utils/FormatUtils.hpp"
 
+#include <QCoreApplication>
 #include <QLocale>
 
 namespace jh::FormatUtils
@@ -28,7 +29,7 @@ QString formatDisplayName(ImageFormat format)
         return QStringLiteral("BMP");
     case ImageFormat::Unknown:
     default:
-        return QStringLiteral("未知");
+        return QCoreApplication::translate("FormatUtils", "未知");
     }
 }
 
@@ -138,27 +139,27 @@ QStringList supportedExtensionFilters()
     };
 }
 
-// 将任务状态枚举转换为界面中文徽章文本
+// 将任务状态枚举转换为界面徽章文本（支持多语言实时翻译）
 QString statusDisplayName(TaskStatus status)
 {
     switch(status)
     {
     case TaskStatus::Pending:
-        return QStringLiteral("待转换");
+        return QCoreApplication::translate("FormatUtils", "待转换");
     case TaskStatus::Queued:
-        return QStringLiteral("排队中");
+        return QCoreApplication::translate("FormatUtils", "排队中");
     case TaskStatus::Processing:
-        return QStringLiteral("转换中");
+        return QCoreApplication::translate("FormatUtils", "转换中");
     case TaskStatus::Completed:
-        return QStringLiteral("已完成");
+        return QCoreApplication::translate("FormatUtils", "已完成");
     case TaskStatus::Failed:
-        return QStringLiteral("失败");
+        return QCoreApplication::translate("FormatUtils", "失败");
     case TaskStatus::Skipped:
-        return QStringLiteral("已跳过");
+        return QCoreApplication::translate("FormatUtils", "已跳过");
     case TaskStatus::Cancelled:
-        return QStringLiteral("已取消");
+        return QCoreApplication::translate("FormatUtils", "已取消");
     default:
-        return QStringLiteral("未知");
+        return QCoreApplication::translate("FormatUtils", "未知");
     }
 }
 

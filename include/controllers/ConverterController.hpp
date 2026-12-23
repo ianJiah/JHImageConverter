@@ -85,6 +85,9 @@ public:
     // 更新底部状态栏提示（供 QML 交互提示复用）
     Q_INVOKABLE void notifyMessage(const QString& message);
 
+    // 语言切换后刷新空闲态状态提示
+    Q_INVOKABLE void refreshLanguage();
+
     // 获取计算线程池引用（供后续 M3 流水线调度使用）
     ThreadPool& computePool() noexcept { return m_computePool; }
 
@@ -196,6 +199,7 @@ private:
     int m_batchTotal = 0;                       // 本批次总任务数
     quint64 m_nextTaskId = 1;                   // 递增任务编号生成器
     QString m_statusMessage;                    // 当前提示文本
+    bool m_hasCustomStatus = false;             // 当前是否处于非默认状态提示
 };
 
 } // namespace jh

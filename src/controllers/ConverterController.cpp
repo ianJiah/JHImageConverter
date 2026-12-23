@@ -74,9 +74,9 @@ ConverterController::ConverterController(
     , m_pipeline(m_computePool, m_ioPool, m_memoryBudget, m_codecRegistry)
     , m_lifecycle(std::make_shared<LifecycleState>())
 #ifdef Q_OS_ANDROID
-    , m_statusMessage(QStringLiteral("就绪 — 点击选择图片开始转换"))
+    , m_statusMessage(tr("就绪 — 点击选择图片开始转换"))
 #else
-    , m_statusMessage(QStringLiteral("就绪 — 拖入图片或文件夹开始"))
+    , m_statusMessage(tr("就绪 — 拖入图片或文件夹开始"))
 #endif
 {
 }
@@ -223,7 +223,21 @@ QVariantMap ConverterController::formatCapabilities(int formatCode) const
 // 更新底部状态栏提示（供 QML 复用）
 void ConverterController::notifyMessage(const QString& message)
 {
+    m_hasCustomStatus = true;
     setStatusMessage(message);
+}
+
+// 语言切换后刷新默认空闲态提示文案
+void ConverterController::refreshLanguage()
+{
+    if(!m_hasCustomStatus && !m_isRunning && !m_isScanning)
+    {
+#ifdef Q_OS_ANDROID
+        setStatusMessage(tr("就绪 — 点击选择图片开始转换"));
+#else
+        setStatusMessage(tr("就绪 — 拖入图片或文件夹开始"));
+#endif
+    }
 }
 
 // 接收拖拽或文件选择对话框返回的 URL 列表并在 IO 线程池异步扫描导入
@@ -238,8 +252,9 @@ void ConverterController::addUrls(const QList<QUrl>& urls)
     quint64 startId = m_nextTaskId;
 
     m_isScanning = true;
+    m_hasCustomStatus = true;
     emit scanningStateChanged(true);
-    setStatusMessage(QStringLiteral("正在扫描图片文件…"));
+    setStatusMessage(tr("正在扫描图片文件…"));
 
     // 通过具名 C++20 协程切换到 IO 线程池执行扫描，保证主界面不卡顿
     beginInFlightTask();
@@ -285,13 +300,13 @@ Task<void> ConverterController::scanUrlsAsync(
 
         if(addedCount > 0)
         {
-            setStatusMessage(QStringLiteral("已添加 %1 张图片，当前共 %2 项。")
+            setStatusMessage(tr("已添加 %1 张图片，当前共 %2 项。")
                 .arg(addedCount)
                 .arg(m_taskModel->rowCount()));
         }
         else
         {
-            setStatusMessage(QStringLiteral("未发现新的支持格式图片（或已在列表中）。"));
+            setStatusMessage(tr("未发现新的支持格式图片（或已在列表中）。"));
         }
     }, Qt::QueuedConnection);
 }
@@ -312,7 +327,8 @@ void ConverterController::setOutputDirFromUrl(const QUrl& url)
 
     m_settings->setOutputDir(localPath);
     m_settings->setOutputToSourceDir(false);
-    setStatusMessage(QStringLiteral("输出目录已设为：%1").arg(localPath));
+    m_hasCustomStatus = true;
+    setStatusMessage(tr("输出目录已设为：%1").arg(localPath));
     qDebug() << "已更新自定义输出目录：" << localPath;
 }
 
@@ -334,15 +350,17 @@ void ConverterController::startBatchConvert()
     if(pendingTasks.isEmpty())
     {
         qDebug() << "没有需要转换的图片任务。";
-        setStatusMessage(QStringLiteral("请先添加需要转换的图片。"));
+        m_hasCustomStatus = true;
+        setStatusMessage(tr("请先添加需要转换的图片。"));
         return;
     }
 
     const ConversionConfig config = m_settings->currentConfig();
     if(m_codecRegistry.findEncoder(config.targetFormat) == nullptr)
     {
+        m_hasCustomStatus = true;
         setStatusMessage(
-            QStringLiteral("暂未接入 %1 编码器，请选择当前构建已启用的格式。")
+            tr("暂未接入 %1 编码器，请选择当前构建已启用的格式。")
                 .arg(FormatUtils::formatDisplayName(config.targetFormat))
         );
         return;
@@ -350,6 +368,7 @@ void ConverterController::startBatchConvert()
 
     m_isRunning = true;
     m_isCancelling = false;
+    m_hasCustomStatus = true;
     emit runningStateChanged(true);
     emit cancellingStateChanged(false);
 
@@ -361,7 +380,7 @@ void ConverterController::startBatchConvert()
     emit batchProgressChanged();
 
     setStatusMessage(
-        QStringLiteral("正在批量转换 %1 张图片为 %2…")
+        tr("正在批量转换 %1 张图片为 %2…")
             .arg(batchState->total)
             .arg(FormatUtils::formatDisplayName(config.targetFormat))
     );
@@ -471,11 +490,11 @@ Task<void> ConverterController::runSingleTaskAsync(
             const int cancel = batchState->cancelled.load();
 
             QString summary = wasCancelling
-                ? QStringLiteral("已取消转换：成功 %1").arg(ok)
-                : QStringLiteral("转换结束：成功 %1").arg(ok);
-            if(skip > 0) summary += QStringLiteral("，跳过 %1").arg(skip);
-            if(fail > 0) summary += QStringLiteral("，失败 %1").arg(fail);
-            if(cancel > 0) summary += QStringLiteral("，取消 %1").arg(cancel);
+                ? tr("已取消转换：成功 %1").arg(ok)
+                : tr("转换结束：成功 %1").arg(ok);
+            if(skip > 0) summary += tr("，跳过 %1").arg(skip);
+            if(fail > 0) summary += tr("，失败 %1").arg(fail);
+            if(cancel > 0) summary += tr("，取消 %1").arg(cancel);
 
             setStatusMessage(summary);
             qDebug() << summary;
@@ -493,8 +512,9 @@ void ConverterController::cancelConvert()
 
     m_cancelSource.request_stop();
     m_isCancelling = true;
+    m_hasCustomStatus = true;
     emit cancellingStateChanged(true);
-    setStatusMessage(QStringLiteral("正在取消剩余转换任务，请稍候…"));
+    setStatusMessage(tr("正在取消剩余转换任务，请稍候…"));
     qDebug() << "收到取消转换请求，等待当前批次任务安全收尾。批次：" << m_activeBatchId;
 }
 
@@ -580,8 +600,8 @@ QStringList ConverterController::nameFilters() const
 {
     const QString patterns = FormatUtils::supportedExtensionFilters().join(QLatin1Char(' '));
     return {
-        QStringLiteral("图片文件 (%1)").arg(patterns),
-        QStringLiteral("所有文件 (*)")
+        tr("图片文件 (%1)").arg(patterns),
+        tr("所有文件 (*)")
     };
 }
 

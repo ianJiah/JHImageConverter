@@ -1,4 +1,5 @@
 #include "controllers/ConverterController.hpp"
+#include "controllers/LanguageManager.hpp"
 #include "controllers/SettingsStore.hpp"
 #include "models/ConversionSettings.hpp"
 #include "models/TaskListModel.hpp"
@@ -56,15 +57,20 @@ int main(int argc, char* argv[])
     app.setFont(defaultFont);
 #endif
 
-    // 构造核心数据模型、设置模型、持久化管理器与控制器
+    // 构造核心数据模型、设置模型、持久化管理器、语言管理器与控制器
     jh::TaskListModel taskModel;
     jh::ConversionSettings conversionSettings;
+    jh::LanguageManager languageManager(&conversionSettings);
     jh::SettingsStore settingsStore(&conversionSettings);
     settingsStore.load();
+
+    // 在构造控制器与加载 QML 前应用已持久化的界面语言
+    languageManager.applyLanguage(conversionSettings.language());
 
     jh::ConverterController converterController(&taskModel, &conversionSettings);
 
     QQmlApplicationEngine engine;
+    languageManager.attachUiTargets(&engine, &taskModel, &converterController);
 
     // 注册异步缩略图提供器（QML 中通过 image://thumbnail/<encodedPath> 访问）
     engine.addImageProvider(QStringLiteral("thumbnail"), new jh::ThumbnailProvider());
@@ -73,6 +79,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("taskModel"), &taskModel);
     engine.rootContext()->setContextProperty(QStringLiteral("conversionSettings"), &conversionSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("converterController"), &converterController);
+    engine.rootContext()->setContextProperty(QStringLiteral("languageManager"), &languageManager);
     engine.rootContext()->setContextProperty(QStringLiteral("isMobileUi"), useMobileUi);
 
     // 监听模块加载失败事件并输出清晰中文错误

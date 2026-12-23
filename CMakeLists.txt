@@ -14,7 +14,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # 默认生成编译数据库，便于 clangd 与编辑器索引
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# 查找 Qt 6 必要组件（Quick / QuickControls2 / Svg）
+# 查找 Qt 6 必要组件（Quick / QuickControls2 / Svg / LinguistTools）
 find_package(Qt6 6.5 REQUIRED COMPONENTS
     Core
     Gui
@@ -22,6 +22,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Quick
     QuickControls2
     Svg
+    LinguistTools
 )
 
 # 启用 Qt 6 标准项目设置（自动处理 MOC/UIC/RCC 与 QML 策略）
@@ -64,6 +65,7 @@ set(PROJECT_HEADERS
     include/models/TaskListModel.hpp
     include/models/ConversionSettings.hpp
     include/controllers/ConverterController.hpp
+    include/controllers/LanguageManager.hpp
     include/controllers/SettingsStore.hpp
     include/providers/ThumbnailProvider.hpp
     include/utils/AndroidStorage.hpp
@@ -90,6 +92,7 @@ set(PROJECT_SOURCES
     src/models/TaskListModel.cpp
     src/models/ConversionSettings.cpp
     src/controllers/ConverterController.cpp
+    src/controllers/LanguageManager.cpp
     src/controllers/SettingsStore.cpp
     src/providers/ThumbnailProvider.cpp
     src/utils/AndroidStorage.cpp
@@ -151,6 +154,7 @@ set(PROJECT_QML_FILES
     qml/sections/FormatGrid.qml
     qml/sections/EncoderSection.qml
     qml/sections/ColorSection.qml
+    qml/sections/TransformSection.qml
     qml/sections/ResizeSection.qml
     qml/sections/MetadataSection.qml
     qml/sections/OutputSection.qml
@@ -210,6 +214,25 @@ qt_add_qml_module(JHImageConverter
         ${PROJECT_QML_FILES}
     RESOURCES
         resources/icons/app_icon.svg
+)
+
+# 编译多语言翻译资源（简体中文为源语言，编译繁体中文 / 英文 / 日文 .qm 并嵌入 :/i18n/）
+set(PROJECT_TS_FILES
+    resources/i18n/JHImageConverter_zh_TW.ts
+    resources/i18n/JHImageConverter_en_US.ts
+    resources/i18n/JHImageConverter_ja_JP.ts
+)
+qt_add_lrelease(JHImageConverter
+    TS_FILES ${PROJECT_TS_FILES}
+    QM_FILES_OUTPUT_VARIABLE JH_QM_FILES
+)
+foreach(qm_file IN LISTS JH_QM_FILES)
+    get_filename_component(qm_name "${qm_file}" NAME)
+    set_source_files_properties("${qm_file}" PROPERTIES QT_RESOURCE_ALIAS "${qm_name}")
+endforeach()
+qt_add_resources(JHImageConverter "translations"
+    PREFIX "/i18n"
+    FILES ${JH_QM_FILES}
 )
 
 # 链接 Qt 6 模块与已启用的第三方编解码库

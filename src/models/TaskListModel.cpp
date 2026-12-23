@@ -2,6 +2,7 @@
 
 #include "utils/FormatUtils.hpp"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QFileInfo>
 #include <QMutexLocker>
@@ -470,18 +471,32 @@ QString TaskListModel::savingsSummary() const
     const double percent = (static_cast<double>(std::abs(delta)) / static_cast<double>(inBytes)) * 100.0;
     if(delta > 0)
     {
-        return QStringLiteral("节省 %1%（-%2）")
+        return QCoreApplication::translate("TaskListModel", "节省 %1%（-%2）")
             .arg(QString::number(percent, 'f', 1))
             .arg(FormatUtils::formatFileSize(delta));
     }
     if(delta < 0)
     {
-        return QStringLiteral("增加 %1%（+%2）")
+        return QCoreApplication::translate("TaskListModel", "增加 %1%（+%2）")
             .arg(QString::number(percent, 'f', 1))
             .arg(FormatUtils::formatFileSize(-delta));
     }
 
-    return QStringLiteral("体积基本持平");
+    return QCoreApplication::translate("TaskListModel", "体积基本持平");
+}
+
+// 语言切换后通知视图重新读取状态徽章与汇总文案
+void TaskListModel::refreshTranslations()
+{
+    if(!m_tasks.isEmpty())
+    {
+        emit dataChanged(
+            index(0, 0),
+            index(static_cast<int>(m_tasks.size()) - 1, 0),
+            {StatusTextRole, SourceFormatNameRole}
+        );
+    }
+    emit summaryChanged();
 }
 
 // 定时器触发：批量应用挂起的状态更新并合并发送 dataChanged
