@@ -1,5 +1,29 @@
 # 更新日志
 
+## v0.4.0
+
+### 新功能
+
+- **多语言国际化（热切换）**：接入 `Qt6::LinguistTools` 与 `LanguageManager`，标题栏支持一键实时切换 **简体中文 / 繁體中文 / English / 日本語**（无需重启，设置自动持久化），覆盖桌面端全部界面、文件过滤器与任务状态文案（共 133 条）。
+- **色彩空间增强（RGB → 灰度图）**：基于 Little CMS 2 `cmsCreateGrayProfile` 新增 `ColorSpaceTarget::Grayscale`，支持 `RGB / RGBA`（8/16-bit）精确转灰度并生成标准灰度 ICC 配置，全 8 种格式均可正常导出；并在「图像变换」区提供一键「转换为灰度图」快捷开关。
+- **图像旋转与翻转**：新增 `0° / 90° / 180° / 270°` 顺时针旋转与水平/垂直镜像翻转，接入转换流水线并持久化至本地配置。
+- **重采样插值算法扩展**：在原有 `Lanczos3 / Bicubic / Bilinear / Nearest` 基础上新增 **Lanczos2**、**Mitchell-Netravali**、**区域平均（Area）** 与 **Spline36** 四种经典算法；开启缩放后即可直接选择插值算法。
+- **多次转换体验优化**：队列无待转换项时底部主按钮自动切换为 **「重新转换（N 项）」**，点击自动重置并再次执行；单张已结束任务悬停新增 **「↻」** 快捷按钮支持仅重转该图。
+- **全新桌面应用图标**：重绘带 `JH` 几何矢量标志的薄荷绿主题图标（`app_icon.svg`），并生成含 `16 ~ 256` 共 7 个尺寸层的 `app_icon.ico`。
+- **界面文案优化**：将队列工具栏「清理已完成」调整为更直观的 **「移除已完成图片」** 并同步四语言译文。
+- **Android 跨平台基础代码**：仓库已合入 Android 存储桥接、CMake 交叉编译脚本与移动端 QML 界面基础实现（本版本发布包聚焦 Windows 64-bit）。
+
+### 修复
+
+- 修复 `StyledComboBox` 绑定 C++ `QVariantList` 时展开项文字空白的问题，改为直接使用 `control.textAt(index)` 并加宽语言选择器。
+- 修复携带灰度 ICC 配置（`cmsSigGrayData`）的 `RGB8 / RGBA8` 缓冲（如灰度 `TIFF / WebP` 解码后）再次转灰度或转 `sRGB` 时报 `创建灰度色彩转换管线失败` 的问题；新增 `openMatchingSourceProfile()` 校验源 ICC 色彩空间一致性并补充回归测试。
+
+### 注意事项
+
+- 下载 `JHImageConverter-v0.4.0-win64-setup.exe` 可直接安装（支持覆盖安装、桌面快捷方式与卸载）；如需免安装便携版，请下载 `JHImageConverter-v0.4.0-win64.zip` 解压后运行 `JHImageConverter.exe`。
+- 本版本主要面向 Windows 桌面端；Android 端将在后续版本进一步优化与发布。
+- 当前静态链接了 `Exiv2` v0.28.3（`GPL-2.0-or-later`）与 `x265` 4.0（`GPL-2.0-or-later`），第三方许可证见 `licenses/`；仓库根目录独立 `LICENSE` 将在后续版本补齐。
+
 ## v0.3.0
 
 ### 新功能

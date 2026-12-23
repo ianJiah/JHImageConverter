@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(JHImageConverter
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "高性能桌面端批量图片转换器"
     LANGUAGES CXX
 )
@@ -194,7 +194,7 @@ if(ANDROID)
         QT_ANDROID_COMPILE_SDK_VERSION 36
         QT_ANDROID_PACKAGE_NAME "com.jhstudio.imageconverter"
         QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
-        QT_ANDROID_VERSION_CODE 3
+        QT_ANDROID_VERSION_CODE 4
     )
     message(STATUS "已启用 Android 打包配置，ABI: ${CMAKE_ANDROID_ARCH_ABI}")
 endif()
