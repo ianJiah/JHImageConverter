@@ -1,5 +1,33 @@
 # 更新日志
 
+## v0.5.0
+
+### 新功能
+
+- **目标体积自适应拟合（`SizeFitter`）**：参考 Filee `FitToSize` 思路，实现全内存迭代的目标文件大小上限控制（`不限制 / 100 KB / 200 KB / 500 KB / 1 MB / 2 MB / 5 MB`）；超限时先以步长 `-10` 降质量，再按面积比等比缩小像素（长边保底 `640px`），达标后在区间内最多 7 轮二分回升至最高可用质量，零临时写盘。
+- **输出路径并发预留表（`OutputReservation`）**：锁内原子检查磁盘与内存预留状态，杜绝多线程同名输出路径竞态；通过 RAII `OutputLease` 在失败/取消时仅清理本任务独占的半成品（保护 `Overwrite` 原文件）并自动向上回收新建空目录。
+- **透明边缘自动裁剪**：新增 `ImageBuffer::trimTransparentBorders()`（支持 `Rgba8 / Rgba16 / RgbaF32`），仅去除 `alpha == 0` 的四周留白而不误裁纯色背景；无透明边、全透明或无 Alpha 时零拷贝返回，接入「图像变换」面板与四语言译文。
+- **目标格式最大边长自动钳制**：编码前按各格式硬上限等比向下钳制尺寸（JPEG `65500`、WebP `16383`、AVIF/HEIC `16384`），避免超长图编码失败，并同步纳入 16-bit 降采样判定。
+- **仅在体积更小时保存**：专业模式输出栏新增开关，同格式且未改动像素/几何/色彩空间时，若输出体积未小于源文件则跳过保存并回收空目录。
+- **Android 端全面完善（首次同步发布 APK）**：
+  - 新增自定义 `MainActivity.java` 与动态 JNI 回调，打通从系统相册/文件管理器通过 `SEND` / `SEND_MULTIPLE` 分享图片到本应用的冷启动与热启动接收链路；
+  - 健壮化 `StorageBridge.java`（SAF 写入异常自动清理 0 字节残余文档、Android 9 及以下相册自动避重、兼容 Android 14+ `READ_MEDIA_VISUAL_USER_SELECTED` 部分授权）；
+  - 更新 Android 自适应图标 `ic_launcher_foreground.xml` 与全部 5 档密度（`mdpi ~ xxxhdpi`）的 `JH` 标志薄荷绿图标；
+  - 移动端 QML 适配 Qt 6.12 `SafeArea.margins`（Android 15/16 Edge-to-Edge 状态栏/导航手势条安全区）与系统返回键拦截；
+  - 移动端补齐「图像变换」卡片、「仅在体积更小时保存」、「界面语言」热切换、「移除已完成」、主按钮智能「重新转换」与单图「重转」按钮；
+  - 补齐 46 条移动端多语言词条（总计 185 条，简体中文 / 繁體中文 / English / 日本語全部完成）。
+
+### 修复
+
+- 修复几何变换（EXIF 方向校正、旋转/翻转、透明裁剪、缩放、最大边长钳制或体积拟合缩放）后回写 EXIF 未清除内嵌旧缩略图的问题，通过 `Exiv2::ExifThumb::erase()` 清理旧缩略图并保留其他 EXIF 标签。
+
+### 注意事项
+
+- Windows 桌面端提供 `JHImageConverter-v0.5.0-win64-setup.exe`（安装程序，支持覆盖安装、桌面快捷方式与卸载）与 `JHImageConverter-v0.5.0-win64.zip`（免安装便携包）。
+- Android 端提供 `JHImageConverter-v0.5.0-arm64-v8a.apk`（支持 **JPG / PNG / WebP / TIFF / BMP** 与 **Little CMS 2** 色彩管理；`Exiv2 / AVIF / HEIC / JXL` 暂未编译进 `arm64-v8a` 预编译依赖，界面已自动隐藏未启用格式）。
+- 本次发布的 APK 使用测试签名密钥（`debug.keystore`）签名，仅供安装体验与测试，覆盖升级后续正式签名包前可能需要卸载旧版。
+- 桌面端静态链接了 `Exiv2` v0.28.3（`GPL-2.0-or-later`）与 `x265` 4.0（`GPL-2.0-or-later`），第三方许可证见 `licenses/`。
+
 ## v0.4.0
 
 ### 新功能
