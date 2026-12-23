@@ -459,4 +459,106 @@ Result<ImageBuffer> ImageBuffer::applyUserTransform(
     return Result<ImageBuffer>::ok(std::move(dst));
 }
 
+// 裁剪四周完全透明（alpha == 0）的边界像素；无 Alpha、全透明或无需裁剪时直接移动返回
+Result<ImageBuffer> ImageBuffer::trimTransparentBorders(ImageBuffer source)
+{
+    if(!source.isValid())
+    {
+        return Result<ImageBuffer>::err(
+            Error::make(ErrorCode::InvalidArgument, QStringLiteral("待裁剪透明边缘的图像缓冲无效。"))
+        );
+    }
+
+    const PixelFormat fmt = source.pixelFormat();
+    if(fmt != PixelFormat::Rgba8 && fmt != PixelFormat::Rgba16 && fmt != PixelFormat::RgbaF32)
+    {
+        // 无透明通道格式直接零拷贝移动返回
+        return Result<ImageBuffer>::ok(std::move(source));
+    }
+
+    const int width = source.width();
+    const int height = source.height();
+    int left = width;
+    int top = height;
+    int right = -1;
+    int bottom = -1;
+
+    // 扫描全部像素，求非完全透明像素的最小包围盒
+    for(int y = 0; y < height; ++y)
+    {
+        const std::byte* rowData = source.row(y).data();
+        for(int x = 0; x < width; ++x)
+        {
+            bool opaqueOrSemi = false;
+            if(fmt == PixelFormat::Rgba8)
+            {
+                const auto* px = reinterpret_cast<const unsigned char*>(rowData) + static_cast<std::size_t>(x) * 4u;
+                opaqueOrSemi = (px[3] != 0);
+            }
+            else if(fmt == PixelFormat::Rgba16)
+            {
+                const auto* px = reinterpret_cast<const std::uint16_t*>(rowData) + static_cast<std::size_t>(x) * 4u;
+                opaqueOrSemi = (px[3] != 0);
+            }
+            else
+            {
+                const auto* px = reinterpret_cast<const float*>(rowData) + static_cast<std::size_t>(x) * 4u;
+                opaqueOrSemi = (px[3] > 0.0f);
+            }
+
+            if(!opaqueOrSemi)
+            {
+                continue;
+            }
+
+            if(x < left)
+            {
+                left = x;
+            }
+            if(x > right)
+            {
+                right = x;
+            }
+            if(y < top)
+            {
+                top = y;
+            }
+            if(y > bottom)
+            {
+                bottom = y;
+            }
+        }
+    }
+
+    // 全图完全透明或四周本就无透明留白时，直接零拷贝返回原缓冲
+    if(right < 0 || (left == 0 && top == 0 && right == width - 1 && bottom == height - 1))
+    {
+        return Result<ImageBuffer>::ok(std::move(source));
+    }
+
+    const int dstW = right - left + 1;
+    const int dstH = bottom - top + 1;
+    const std::size_t bpp = bytesPerPixel(fmt);
+
+    auto dstRes = ImageBuffer::allocate(dstW, dstH, fmt, source.bitDepth());
+    if(!dstRes)
+    {
+        return dstRes;
+    }
+
+    ImageBuffer dst = std::move(dstRes.value());
+    const std::size_t copyBytes = static_cast<std::size_t>(dstW) * bpp;
+    const std::size_t srcOffset = static_cast<std::size_t>(left) * bpp;
+
+    for(int y = 0; y < dstH; ++y)
+    {
+        const std::byte* srcRow = source.row(top + y).data() + srcOffset;
+        std::byte* dstRow = dst.mutableRow(y).data();
+        std::memcpy(dstRow, srcRow, copyBytes);
+    }
+
+    dst.metadata() = std::move(source.metadata());
+    return Result<ImageBuffer>::ok(std::move(dst));
+}
+
 } // namespace jh

@@ -132,6 +132,9 @@ public:
         bool flipVertical
     );
 
+    // 裁剪四周完全透明（alpha == 0）的边界像素；无 Alpha、全透明或无需裁剪时直接移动返回
+    static Result<ImageBuffer> trimTransparentBorders(ImageBuffer source);
+
 private:
     std::byte* m_data = nullptr;                        // 64 字节对齐像素内存首地址
     std::size_t m_byteSize = 0;                         // 实际分配的总字节数
