@@ -90,7 +90,7 @@ Rectangle {
         // 多语言切换下拉框（简体中文 / 繁體中文 / English / 日本語）
         StyledComboBox {
             id: langCombo
-            Layout.preferredWidth: 100
+            Layout.preferredWidth: 112
             implicitHeight: 28
             font.pixelSize: Theme.fontCaption
             model: languageManager.availableLanguages

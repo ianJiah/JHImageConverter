@@ -46,7 +46,7 @@ ComboBox {
         highlighted: control.highlightedIndex === index
 
         contentItem: Text {
-            text: control.textRole ? (Array.isArray(control.model) ? modelData[control.textRole] : model[control.textRole]) : modelData
+            text: control.textAt(index)
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
             color: highlighted ? Theme.primaryText : Theme.textMain
