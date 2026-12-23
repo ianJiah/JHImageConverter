@@ -67,17 +67,88 @@ double kernelBilinear(double x) noexcept
     return ax < 1.0 ? (1.0 - ax) : 0.0;
 }
 
+// Lanczos2 核函数（半径 2，锐度与振铃控制均衡）
+double kernelLanczos2(double x) noexcept
+{
+    const double ax = std::abs(x);
+    if(ax >= 2.0)
+    {
+        return 0.0;
+    }
+
+    return sinc(ax) * sinc(ax / 2.0);
+}
+
+// Mitchell-Netravali 双三次核函数（B=1/3, C=1/3，摄影缩小金标准）
+double kernelMitchellNetravali(double x) noexcept
+{
+    const double ax = std::abs(x);
+    if(ax >= 2.0)
+    {
+        return 0.0;
+    }
+
+    constexpr double B = 1.0 / 3.0;
+    constexpr double C = 1.0 / 3.0;
+    const double ax2 = ax * ax;
+    const double ax3 = ax2 * ax;
+
+    if(ax < 1.0)
+    {
+        return ((12.0 - 9.0 * B - 6.0 * C) * ax3 +
+                (-18.0 + 12.0 * B + 6.0 * C) * ax2 +
+                (6.0 - 2.0 * B)) / 6.0;
+    }
+
+    return ((-B - 6.0 * C) * ax3 +
+            (6.0 * B + 30.0 * C) * ax2 +
+            (-12.0 * B - 48.0 * C) * ax +
+            (8.0 * B + 24.0 * C)) / 6.0;
+}
+
+// Spline36 高精度样条核函数（半径 3，广泛用于 Avisynth / VapourSynth / zimg）
+double kernelSpline36(double x) noexcept
+{
+    const double ax = std::abs(x);
+    if(ax < 1.0)
+    {
+        return ((13.0 / 11.0 * ax - 453.0 / 209.0) * ax - 3.0 / 209.0) * ax + 1.0;
+    }
+    if(ax < 2.0)
+    {
+        return ((-6.0 / 11.0 * (ax - 1.0) + 270.0 / 209.0) * (ax - 1.0) - 156.0 / 209.0) * (ax - 1.0);
+    }
+    if(ax < 3.0)
+    {
+        return ((1.0 / 11.0 * (ax - 2.0) - 45.0 / 209.0) * (ax - 2.0) + 26.0 / 209.0) * (ax - 2.0);
+    }
+
+    return 0.0;
+}
+
+// 像素区域平均（Box / Area）核函数（半径 0.5，适合无锯齿缩小）
+double kernelArea(double x) noexcept
+{
+    const double ax = std::abs(x);
+    return ax <= 0.5 ? 1.0 : 0.0;
+}
+
 // 获取插值核函数的支撑半径
 double filterRadius(ResampleFilter filter) noexcept
 {
     switch(filter)
     {
     case ResampleFilter::Lanczos3:
+    case ResampleFilter::Spline36:
         return 3.0;
+    case ResampleFilter::Lanczos2:
+    case ResampleFilter::MitchellNetravali:
     case ResampleFilter::Bicubic:
         return 2.0;
     case ResampleFilter::Bilinear:
         return 1.0;
+    case ResampleFilter::Area:
+        return 0.5;
     case ResampleFilter::Nearest:
     default:
         return 0.0;
@@ -91,10 +162,18 @@ double evalKernel(ResampleFilter filter, double x) noexcept
     {
     case ResampleFilter::Lanczos3:
         return kernelLanczos3(x);
+    case ResampleFilter::Lanczos2:
+        return kernelLanczos2(x);
+    case ResampleFilter::MitchellNetravali:
+        return kernelMitchellNetravali(x);
+    case ResampleFilter::Spline36:
+        return kernelSpline36(x);
     case ResampleFilter::Bicubic:
         return kernelBicubic(x);
     case ResampleFilter::Bilinear:
         return kernelBilinear(x);
+    case ResampleFilter::Area:
+        return kernelArea(x);
     case ResampleFilter::Nearest:
     default:
         return 1.0;
@@ -120,11 +199,32 @@ std::vector<TapWeights> buildWeightTable(int srcLen, int dstLen, ResampleFilter 
         taps.weights.reserve(static_cast<std::size_t>(right - left + 1));
 
         double sum = 0.0;
-        for(int j = left; j <= right; ++j)
+        if(filter == ResampleFilter::Area)
         {
-            const double w = evalKernel(filter, (static_cast<double>(j) - center) / supportScale);
-            taps.weights.push_back(static_cast<float>(w));
-            sum += w;
+            // 按像素区间与目标覆盖窗口 [winLeft, winRight] 的真实重叠长度计算权重
+            const double winLeft = static_cast<double>(i) * scale;
+            const double winRight = static_cast<double>(i + 1) * scale;
+            const int areaLeft = std::max(0, static_cast<int>(std::floor(winLeft)));
+            const int areaRight = std::min(srcLen - 1, static_cast<int>(std::ceil(winRight)) - 1);
+            taps.start = areaLeft;
+            taps.weights.clear();
+            taps.weights.reserve(static_cast<std::size_t>(std::max(1, areaRight - areaLeft + 1)));
+
+            for(int j = areaLeft; j <= areaRight; ++j)
+            {
+                const double overlap = std::max(0.0, std::min(winRight, static_cast<double>(j + 1)) - std::max(winLeft, static_cast<double>(j)));
+                taps.weights.push_back(static_cast<float>(overlap));
+                sum += overlap;
+            }
+        }
+        else
+        {
+            for(int j = left; j <= right; ++j)
+            {
+                const double w = evalKernel(filter, (static_cast<double>(j) - center) / supportScale);
+                taps.weights.push_back(static_cast<float>(w));
+                sum += w;
+            }
         }
 
         if(std::abs(sum) > 1e-8)

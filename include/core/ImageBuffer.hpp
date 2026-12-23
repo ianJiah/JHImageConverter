@@ -124,6 +124,14 @@ public:
     // 按 EXIF Orientation 标签（1~8）旋转或翻转图像像素（1 或非法值直接移动返回）
     static Result<ImageBuffer> applyExifOrientation(ImageBuffer source, int orientation);
 
+    // 按用户指定顺时针角度（0/90/180/270）与水平/垂直翻转变换图像像素（先旋转后翻转）
+    static Result<ImageBuffer> applyUserTransform(
+        ImageBuffer source,
+        int rotationDegrees,
+        bool flipHorizontal,
+        bool flipVertical
+    );
+
 private:
     std::byte* m_data = nullptr;                        // 64 字节对齐像素内存首地址
     std::size_t m_byteSize = 0;                         // 实际分配的总字节数

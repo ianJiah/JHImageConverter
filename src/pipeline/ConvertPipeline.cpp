@@ -193,6 +193,23 @@ Task<void> ConvertPipeline::processTask(
         }
         imageBuffer = std::move(orientedResult.value());
     }
+
+    // 执行用户手动指定的旋转与水平/垂直翻转
+    if(config.rotationDegrees != 0 || config.flipHorizontal || config.flipVertical)
+    {
+        auto transformedResult = ImageBuffer::applyUserTransform(
+            std::move(imageBuffer),
+            config.rotationDegrees,
+            config.flipHorizontal,
+            config.flipVertical
+        );
+        if(!transformedResult)
+        {
+            report(TaskStatus::Failed, 0, 0, transformedResult.error().message);
+            co_return;
+        }
+        imageBuffer = std::move(transformedResult.value());
+    }
     report(TaskStatus::Processing, 50);
 
     // 色彩管理：执行 ICC 色彩空间转换、渲染意图与黑点补偿（BPC）
@@ -205,13 +222,15 @@ Task<void> ConvertPipeline::processTask(
     imageBuffer = std::move(colorResult.value());
     report(TaskStatus::Processing, 60);
 
-    // 位深兼容兜底：当目标编码器不支持高位深或需经过当前 8-bit 重采样器时，安全降采样为 8-bit
+    // 位深兼容兜底：当目标编码器不支持高位深（或非 JXL 的 16 位灰度）或需经过当前 8-bit 重采样器时，安全降采样为 8-bit
     const QSize targetSize = ImageResizer::calculateTargetSize(imageBuffer.width(), imageBuffer.height(), config);
     const bool willResize = (targetSize.width() != imageBuffer.width() || targetSize.height() != imageBuffer.height());
     const bool is16Bit = (imageBuffer.pixelFormat() == PixelFormat::Gray16 ||
                           imageBuffer.pixelFormat() == PixelFormat::Rgb16 ||
                           imageBuffer.pixelFormat() == PixelFormat::Rgba16);
-    if(is16Bit && (!encoder->capabilities().supportsHighBitDepth || willResize))
+    const bool gray16Unsupported = (imageBuffer.pixelFormat() == PixelFormat::Gray16 &&
+                                    encoder->format() != ImageFormat::Jxl);
+    if(is16Bit && (!encoder->capabilities().supportsHighBitDepth || gray16Unsupported || willResize))
     {
         auto downResult = ImageBuffer::to8Bit(std::move(imageBuffer));
         if(!downResult)

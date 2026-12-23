@@ -61,7 +61,8 @@ enum class ColorSpaceTarget
     KeepOriginal = 0,
     SRGB,
     DisplayP3,
-    AdobeRGB
+    AdobeRGB,
+    Grayscale
 };
 
 // 缩放模式枚举
@@ -80,7 +81,11 @@ enum class ResampleFilter
     Lanczos3 = 0,
     Bicubic,
     Bilinear,
-    Nearest
+    Nearest,
+    Lanczos2,
+    MitchellNetravali,
+    Area,
+    Spline36
 };
 
 // 文件重名处理策略枚举
@@ -133,6 +138,10 @@ struct ConversionConfig
     int scalePercent = 100;                                 // 缩放百分比（10~400）
     bool keepAspectRatio = true;                            // 是否锁定宽高比
     ResampleFilter resampleFilter = ResampleFilter::Lanczos3; // 重采样算法
+
+    int rotationDegrees = 0;                                // 顺时针旋转角度（0 / 90 / 180 / 270）
+    bool flipHorizontal = false;                            // 是否水平镜像翻转
+    bool flipVertical = false;                              // 是否垂直镜像翻转
 
     bool keepExif = true;                                   // 是否保留 EXIF 信息
     bool keepGps = false;                                   // 是否保留 GPS 位置信息

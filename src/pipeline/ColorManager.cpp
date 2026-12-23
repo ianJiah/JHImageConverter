@@ -94,6 +94,14 @@ CmsProfilePtr createTargetProfile(ColorSpaceTarget target)
             cmsFreeToneCurve(curve);
             return CmsProfilePtr(profile);
         }
+    case ColorSpaceTarget::Grayscale:
+        {
+            const cmsCIExyY d65 = {0.3127, 0.3290, 1.0};
+            cmsToneCurve* curve = createSrgbToneCurve();
+            cmsHPROFILE profile = cmsCreateGrayProfile(&d65, curve);
+            cmsFreeToneCurve(curve);
+            return CmsProfilePtr(profile);
+        }
     case ColorSpaceTarget::SRGB:
     default:
         return CmsProfilePtr(cmsCreate_sRGBProfile());
@@ -142,8 +150,118 @@ Result<ImageBuffer> ColorManager::transform(ImageBuffer source, const Conversion
         return Result<ImageBuffer>::ok(std::move(source));
     }
 
+    // 目标为灰度色彩空间：支持 RGB/RGBA（8/16-bit）精确转为灰度图
+    if(config.colorSpace == ColorSpaceTarget::Grayscale)
+    {
+        const PixelFormat srcFmt = source.pixelFormat();
+        if(srcFmt == PixelFormat::Gray8 || srcFmt == PixelFormat::Gray16)
+        {
+            return Result<ImageBuffer>::ok(std::move(source));
+        }
+
+        cmsUInt32Number srcCmsFmt = 0;
+        cmsUInt32Number dstCmsFmt = 0;
+        PixelFormat dstFmt = PixelFormat::Unknown;
+        int dstBitDepth = 8;
+
+        switch(srcFmt)
+        {
+        case PixelFormat::Rgb8:
+            srcCmsFmt = TYPE_RGB_8;
+            dstCmsFmt = TYPE_GRAY_8;
+            dstFmt = PixelFormat::Gray8;
+            dstBitDepth = 8;
+            break;
+        case PixelFormat::Rgba8:
+            srcCmsFmt = TYPE_RGBA_8;
+            dstCmsFmt = TYPE_GRAY_8;
+            dstFmt = PixelFormat::Gray8;
+            dstBitDepth = 8;
+            break;
+        case PixelFormat::Rgb16:
+            srcCmsFmt = TYPE_RGB_16;
+            dstCmsFmt = TYPE_GRAY_16;
+            dstFmt = PixelFormat::Gray16;
+            dstBitDepth = 16;
+            break;
+        case PixelFormat::Rgba16:
+            srcCmsFmt = TYPE_RGBA_16;
+            dstCmsFmt = TYPE_GRAY_16;
+            dstFmt = PixelFormat::Gray16;
+            dstBitDepth = 16;
+            break;
+        default:
+            return Result<ImageBuffer>::ok(std::move(source));
+        }
+
+        CmsProfilePtr srcProfile;
+        const auto& srcIcc = source.metadata().iccProfile;
+        if(!srcIcc.empty())
+        {
+            srcProfile.reset(cmsOpenProfileFromMem(srcIcc.data(), static_cast<cmsUInt32Number>(srcIcc.size())));
+        }
+        if(!srcProfile)
+        {
+            srcProfile.reset(cmsCreate_sRGBProfile());
+        }
+
+        CmsProfilePtr dstProfile = createTargetProfile(ColorSpaceTarget::Grayscale);
+        if(!srcProfile || !dstProfile)
+        {
+            return Result<ImageBuffer>::err(
+                Error::make(ErrorCode::ColorTransformFailed, QStringLiteral("无法创建灰度 ICC 色彩配置文件。"))
+            );
+        }
+
+        cmsUInt32Number flags = 0;
+        if(config.blackPointCompensation)
+        {
+            flags |= cmsFLAGS_BLACKPOINTCOMPENSATION;
+        }
+
+        CmsTransformPtr xform(cmsCreateTransform(
+            static_cast<cmsHPROFILE>(srcProfile.get()),
+            srcCmsFmt,
+            static_cast<cmsHPROFILE>(dstProfile.get()),
+            dstCmsFmt,
+            toCmsIntent(config.renderingIntent),
+            flags
+        ));
+
+        if(!xform)
+        {
+            return Result<ImageBuffer>::err(
+                Error::make(ErrorCode::ColorTransformFailed, QStringLiteral("创建灰度色彩转换管线失败。"))
+            );
+        }
+
+        auto dstRes = ImageBuffer::allocate(source.width(), source.height(), dstFmt, dstBitDepth);
+        if(!dstRes)
+        {
+            return dstRes;
+        }
+
+        ImageBuffer dst = std::move(dstRes.value());
+        const int height = source.height();
+        const cmsUInt32Number width = static_cast<cmsUInt32Number>(source.width());
+        for(int y = 0; y < height; ++y)
+        {
+            cmsDoTransform(
+                static_cast<cmsHTRANSFORM>(xform.get()),
+                source.row(y).data(),
+                dst.mutableRow(y).data(),
+                width
+            );
+        }
+
+        dst.metadata() = std::move(source.metadata());
+        dst.metadata().iccProfile = serializeProfile(static_cast<cmsHPROFILE>(dstProfile.get()));
+        return Result<ImageBuffer>::ok(std::move(dst));
+    }
+
     // 灰度图像若无嵌入 ICC 则跳过 RGB 色彩空间变换
-    if(source.pixelFormat() == PixelFormat::Gray8 && source.metadata().iccProfile.empty())
+    if((source.pixelFormat() == PixelFormat::Gray8 || source.pixelFormat() == PixelFormat::Gray16) &&
+       source.metadata().iccProfile.empty())
     {
         return Result<ImageBuffer>::ok(std::move(source));
     }

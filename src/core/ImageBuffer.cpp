@@ -366,4 +366,97 @@ Result<ImageBuffer> ImageBuffer::applyExifOrientation(ImageBuffer source, int or
     return Result<ImageBuffer>::ok(std::move(dst));
 }
 
+// 按用户指定顺时针角度（0/90/180/270）与水平/垂直翻转变换图像像素（先旋转后翻转）
+Result<ImageBuffer> ImageBuffer::applyUserTransform(
+    ImageBuffer source,
+    int rotationDegrees,
+    bool flipHorizontal,
+    bool flipVertical)
+{
+    if(!source.isValid())
+    {
+        return Result<ImageBuffer>::err(
+            Error::make(ErrorCode::InvalidArgument, QStringLiteral("待执行几何变换的图像缓冲无效。"))
+        );
+    }
+
+    // 规范化角度到 {0, 90, 180, 270}
+    int normDeg = ((rotationDegrees % 360) + 360) % 360;
+    if(normDeg != 0 && normDeg != 90 && normDeg != 180 && normDeg != 270)
+    {
+        normDeg = 0;
+    }
+
+    if(normDeg == 0 && !flipHorizontal && !flipVertical)
+    {
+        return Result<ImageBuffer>::ok(std::move(source));
+    }
+
+    const std::size_t bpp = bytesPerPixel(source.pixelFormat());
+    if(bpp == 0)
+    {
+        return Result<ImageBuffer>::ok(std::move(source));
+    }
+
+    const int srcW = source.width();
+    const int srcH = source.height();
+    const bool swapsAxes = (normDeg == 90 || normDeg == 270);
+    const int dstW = swapsAxes ? srcH : srcW;
+    const int dstH = swapsAxes ? srcW : srcH;
+
+    auto dstRes = ImageBuffer::allocate(dstW, dstH, source.pixelFormat(), source.bitDepth());
+    if(!dstRes)
+    {
+        return dstRes;
+    }
+
+    ImageBuffer dst = std::move(dstRes.value());
+
+    for(int sy = 0; sy < srcH; ++sy)
+    {
+        const std::byte* srcRow = source.row(sy).data();
+        for(int sx = 0; sx < srcW; ++sx)
+        {
+            int dx = sx;
+            int dy = sy;
+
+            // 先执行顺时针旋转
+            switch(normDeg)
+            {
+            case 90:
+                dx = srcH - 1 - sy;
+                dy = sx;
+                break;
+            case 180:
+                dx = srcW - 1 - sx;
+                dy = srcH - 1 - sy;
+                break;
+            case 270:
+                dx = sy;
+                dy = srcW - 1 - sx;
+                break;
+            default:
+                break;
+            }
+
+            // 再执行水平 / 垂直翻转
+            if(flipHorizontal)
+            {
+                dx = dstW - 1 - dx;
+            }
+            if(flipVertical)
+            {
+                dy = dstH - 1 - dy;
+            }
+
+            std::byte* dstPixel = dst.mutableRow(dy).data() + static_cast<std::size_t>(dx) * bpp;
+            const std::byte* srcPixel = srcRow + static_cast<std::size_t>(sx) * bpp;
+            std::memcpy(dstPixel, srcPixel, bpp);
+        }
+    }
+
+    dst.metadata() = std::move(source.metadata());
+    return Result<ImageBuffer>::ok(std::move(dst));
+}
+
 } // namespace jh
