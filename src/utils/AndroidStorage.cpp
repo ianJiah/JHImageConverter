@@ -55,28 +55,19 @@ void registerMainActivityNatives()
     }
 
     QJniEnvironment env;
-    jclass activityClass = env.findClass(kMainActivityClass);
-    if(activityClass == nullptr)
-    {
-        qWarning() << "未找到 Android MainActivity 类，无法注册分享热启动回调。";
-        env.checkAndClearExceptions();
-        return;
-    }
-
     const JNINativeMethod methods[] = {
         {"nativeOnSharedImagesReceived", "()V", reinterpret_cast<void*>(&onNativeSharedImagesReceived)}
     };
 
-    const jint ret = env->RegisterNatives(activityClass, methods, 1);
-    env->DeleteLocalRef(activityClass);
-    if(ret == JNI_OK)
+    // 使用 QJniEnvironment::registerNativeMethods，避免误对 findClass 返回的全局引用调用 DeleteLocalRef 导致 ART 闪退
+    if(env.registerNativeMethods(kMainActivityClass, methods, 1))
     {
         registered = true;
         qDebug() << "已成功注册 Android 系统分享热启动 JNI 回调。";
     }
     else
     {
-        qWarning() << "注册 Android 分享 JNI 回调失败，错误码：" << ret;
+        qWarning() << "注册 Android 分享 JNI 回调失败。";
         env.checkAndClearExceptions();
     }
 }
@@ -461,8 +452,8 @@ QList<QUrl> takePendingSharedUrls()
         {
             continue;
         }
-        const QString uriStr = QJniObject(elem).toString().trimmed();
-        env->DeleteLocalRef(elem);
+        // fromLocalRef 会接管并释放局部引用，避免误用 QJniObject(globalRef) 构造函数
+        const QString uriStr = QJniObject::fromLocalRef(elem).toString().trimmed();
         if(!uriStr.isEmpty())
         {
             const QUrl url(uriStr);
