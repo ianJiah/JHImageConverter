@@ -424,6 +424,131 @@ void testBatchTwoFeatures(const jh::CodecRegistry& registry)
     qDebug() << "  [通过] 保留原目录结构与 WebP ICC 读写验证通过！";
 }
 
+// 测试 v0.4.0 新增能力：RGB 转灰度图、用户旋转/翻转、Lanczos2/Mitchell-Netravali/Area/Spline36 插值算法
+void testV040ImageProcessing(const jh::CodecRegistry& registry)
+{
+    qDebug() << "[7] 测试灰度转换、旋转翻转与新增插值算法...";
+
+    // 1. RGB8 色彩到灰度亮度顺序校验（白 > 绿 > 红 > 蓝 > 黑）
+    auto rgbRes = jh::ImageBuffer::allocate(5, 1, jh::PixelFormat::Rgb8, 8);
+    JH_CHECK(rgbRes.hasValue(), "分配灰度测试 RGB 缓冲失败");
+    jh::ImageBuffer rgb = std::move(rgbRes.value());
+    unsigned char* row = reinterpret_cast<unsigned char*>(rgb.mutableRow(0).data());
+    const unsigned char colors[5][3] = {
+        {255, 255, 255}, // 白
+        {0, 255, 0},     // 绿
+        {255, 0, 0},     // 红
+        {0, 0, 255},     // 蓝
+        {0, 0, 0}        // 黑
+    };
+    for(int i = 0; i < 5; ++i)
+    {
+        row[i * 3 + 0] = colors[i][0];
+        row[i * 3 + 1] = colors[i][1];
+        row[i * 3 + 2] = colors[i][2];
+    }
+
+    jh::ConversionConfig grayCfg;
+    grayCfg.colorSpace = jh::ColorSpaceTarget::Grayscale;
+    auto grayRes = jh::ColorManager::transform(std::move(rgb), grayCfg);
+    JH_CHECK(grayRes.hasValue(), "RGB8 转灰度图失败");
+    const jh::ImageBuffer& gray = grayRes.value();
+    JH_CHECK(gray.pixelFormat() == jh::PixelFormat::Gray8, "灰度输出像素格式应为 Gray8");
+    JH_CHECK(!gray.metadata().iccProfile.empty(), "灰度转换应生成灰度 ICC 配置");
+    const unsigned char* g = reinterpret_cast<const unsigned char*>(gray.row(0).data());
+    JH_CHECK(g[0] > g[1] && g[1] > g[2] && g[2] > g[3] && g[3] >= g[4], "灰度亮度顺序异常（应满足 白 > 绿 > 红 > 蓝 > 黑）");
+
+    // 2. 验证 RGBA8 -> Gray8 与 16-bit RGB -> Gray16
+    jh::ImageBuffer rgbaSrc = createSampleBuffer(16, 12, true);
+    auto rgbaGray = jh::ColorManager::transform(std::move(rgbaSrc), grayCfg);
+    JH_CHECK(rgbaGray.hasValue() && rgbaGray.value().pixelFormat() == jh::PixelFormat::Gray8, "RGBA8 转灰度失败");
+
+    auto rgb16Res = jh::ImageBuffer::allocate(8, 6, jh::PixelFormat::Rgb16, 16);
+    JH_CHECK(rgb16Res.hasValue(), "分配 16-bit RGB 缓冲失败");
+    auto gray16Res = jh::ColorManager::transform(std::move(rgb16Res.value()), grayCfg);
+    JH_CHECK(gray16Res.hasValue() && gray16Res.value().pixelFormat() == jh::PixelFormat::Gray16, "Rgb16 转 Gray16 失败");
+
+    // 3. 验证所有已注册编码器均能正常编码 Gray8 输出
+    const jh::ImageFormat allFormats[] = {
+        jh::ImageFormat::Bmp,
+        jh::ImageFormat::Jpeg,
+        jh::ImageFormat::Png,
+        jh::ImageFormat::WebP,
+        jh::ImageFormat::Tiff,
+        jh::ImageFormat::Avif,
+        jh::ImageFormat::Heic,
+        jh::ImageFormat::Jxl
+    };
+    jh::ImageBuffer grayImg = createSampleBuffer(32, 24, false);
+    auto g32 = jh::ColorManager::transform(std::move(grayImg), grayCfg);
+    JH_CHECK(g32.hasValue(), "构造 32x24 灰度图失败");
+    for(jh::ImageFormat fmt : allFormats)
+    {
+        const jh::ICodec* codec = registry.findEncoder(fmt);
+        if(codec == nullptr)
+        {
+            continue;
+        }
+        jh::ConversionConfig encCfg;
+        encCfg.targetFormat = fmt;
+        encCfg.quality = 80;
+        encCfg.encoderSpeed = 8;
+        auto encRes = codec->encode(g32.value(), encCfg);
+        JH_CHECK(encRes.hasValue() && !encRes.value().isEmpty(), "编码器无法导出 Gray8 图像");
+    }
+
+    // 4. 验证用户旋转（90 / 180 / 270）与水平 / 垂直翻转
+    auto markRes = jh::ImageBuffer::allocate(3, 2, jh::PixelFormat::Rgb8, 8);
+    JH_CHECK(markRes.hasValue(), "分配旋转测试缓冲失败");
+    jh::ImageBuffer mark = std::move(markRes.value());
+    // 顶行红、绿、蓝；底行青、品、黄
+    auto setPx = [](jh::ImageBuffer& b, int x, int y, unsigned char r, unsigned char gr, unsigned char bl)
+    {
+        unsigned char* p = reinterpret_cast<unsigned char*>(b.mutableRow(y).data()) + x * 3;
+        p[0] = r; p[1] = gr; p[2] = bl;
+    };
+    auto getR = [](const jh::ImageBuffer& b, int x, int y) -> unsigned char
+    {
+        return reinterpret_cast<const unsigned char*>(b.row(y).data())[x * 3];
+    };
+    setPx(mark, 0, 0, 10, 0, 0);
+    setPx(mark, 2, 0, 30, 0, 0);
+    setPx(mark, 0, 1, 40, 0, 0);
+    setPx(mark, 2, 1, 60, 0, 0);
+
+    auto r90 = jh::ImageBuffer::applyUserTransform(std::move(mark), 90, false, false);
+    JH_CHECK(r90.hasValue() && r90.value().width() == 2 && r90.value().height() == 3, "旋转 90° 尺寸交换失败");
+    JH_CHECK(getR(r90.value(), 1, 0) == 10 && getR(r90.value(), 0, 2) == 60, "旋转 90° 像素映射错误");
+
+    auto r270 = jh::ImageBuffer::applyUserTransform(std::move(r90.value()), 270, false, false);
+    JH_CHECK(r270.hasValue() && r270.value().width() == 3 && r270.value().height() == 2, "旋转 270° 还原尺寸失败");
+    JH_CHECK(getR(r270.value(), 0, 0) == 10 && getR(r270.value(), 2, 1) == 60, "旋转 90°+270° 未还原像素");
+
+    auto fh = jh::ImageBuffer::applyUserTransform(std::move(r270.value()), 0, true, false);
+    JH_CHECK(fh.hasValue() && getR(fh.value(), 0, 0) == 30 && getR(fh.value(), 2, 0) == 10, "水平翻转像素映射错误");
+
+    auto fv = jh::ImageBuffer::applyUserTransform(std::move(fh.value()), 0, false, true);
+    JH_CHECK(fv.hasValue() && getR(fv.value(), 0, 0) == 60 && getR(fv.value(), 2, 1) == 10, "垂直翻转像素映射错误");
+
+    // 5. 验证新增著名插值算法：Lanczos2 / Mitchell-Netravali / Area / Spline36
+    const jh::ImageBuffer sample = createSampleBuffer(64, 48, true);
+    const jh::ResampleFilter newFilters[] = {
+        jh::ResampleFilter::Lanczos2,
+        jh::ResampleFilter::MitchellNetravali,
+        jh::ResampleFilter::Area,
+        jh::ResampleFilter::Spline36
+    };
+    for(jh::ResampleFilter f : newFilters)
+    {
+        auto downRes = jh::ImageResizer::resizeTo(sample, 24, 18, f);
+        JH_CHECK(downRes.hasValue() && downRes.value().width() == 24 && downRes.value().height() == 18, "新增插值算法缩小失败");
+        auto upRes = jh::ImageResizer::resizeTo(sample, 96, 72, f);
+        JH_CHECK(upRes.hasValue() && upRes.value().width() == 96 && upRes.value().height() == 72, "新增插值算法放大失败");
+    }
+
+    qDebug() << "  [通过] 灰度转换、旋转翻转与新增插值算法全部验证通过！";
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -437,6 +562,7 @@ int main(int argc, char* argv[])
     testMetadataService(registry);
     testBatchOneFixes(registry);
     testBatchTwoFeatures(registry);
+    testV040ImageProcessing(registry);
 
     qDebug() << "全部 M4 高级处理与新格式测试通过！";
     return 0;
