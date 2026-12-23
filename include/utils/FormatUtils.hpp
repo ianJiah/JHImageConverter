@@ -2,6 +2,7 @@
 
 #include "core/Types.hpp"
 
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
@@ -31,5 +32,11 @@ QString formatFileSize(qint64 bytes);
 
 // 将像素尺寸格式化为分辨率文本（如 "1920 × 1080"），无效时返回 "—"
 QString formatDimensions(int width, int height);
+
+// 返回指定目标格式的单边最大允许像素数（0 表示无实用硬上限限制）
+int maxSideForFormat(ImageFormat format) noexcept;
+
+// 将尺寸按目标格式单边硬上限等比钳制（向下取整，确保结果绝不越界）
+QSize clampToFormatMaxSide(int width, int height, ImageFormat format) noexcept;
 
 } // namespace jh::FormatUtils

@@ -3,6 +3,9 @@
 #include <QCoreApplication>
 #include <QLocale>
 
+#include <algorithm>
+#include <cmath>
+
 namespace jh::FormatUtils
 {
 
@@ -200,6 +203,57 @@ QString formatDimensions(int width, int height)
     }
 
     return QStringLiteral("%1 × %2").arg(width).arg(height);
+}
+
+// 返回指定目标格式的单边最大允许像素数（0 表示无实用硬上限限制）
+int maxSideForFormat(ImageFormat format) noexcept
+{
+    switch(format)
+    {
+    case ImageFormat::Jpeg:
+        // JPEG 标准单边上限 65535，预留余量避免取整溢出
+        return 65500;
+    case ImageFormat::WebP:
+        // WebP (VP8/VP8L) 编码规范硬上限 16383
+        return 16383;
+    case ImageFormat::Avif:
+    case ImageFormat::Heic:
+        // AVIF / HEIC 常规安全上限
+        return 16384;
+    case ImageFormat::Png:
+    case ImageFormat::Jxl:
+    case ImageFormat::Tiff:
+    case ImageFormat::Bmp:
+    case ImageFormat::Unknown:
+    default:
+        return 0;
+    }
+}
+
+// 将尺寸按目标格式单边硬上限等比钳制（向下取整，确保结果绝不越界）
+QSize clampToFormatMaxSide(int width, int height, ImageFormat format) noexcept
+{
+    if(width <= 0 || height <= 0)
+    {
+        return QSize(width, height);
+    }
+
+    const int maxSide = maxSideForFormat(format);
+    if(maxSide <= 0)
+    {
+        return QSize(width, height);
+    }
+
+    const int currentMax = std::max(width, height);
+    if(currentMax <= maxSide)
+    {
+        return QSize(width, height);
+    }
+
+    const double scale = static_cast<double>(maxSide) / static_cast<double>(currentMax);
+    const int dstW = std::clamp(static_cast<int>(std::floor(width * scale)), 1, maxSide);
+    const int dstH = std::clamp(static_cast<int>(std::floor(height * scale)), 1, maxSide);
+    return QSize(dstW, dstH);
 }
 
 } // namespace jh::FormatUtils
