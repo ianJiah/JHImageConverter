@@ -11,7 +11,7 @@ ColumnLayout {
     Layout.fillWidth: true
 
     Text {
-        text: "尺寸调整"
+        text: qsTr("尺寸调整")
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSection
         font.weight: Font.DemiBold
@@ -23,7 +23,7 @@ ColumnLayout {
         spacing: 10
 
         Text {
-            text: "缩放模式"
+            text: qsTr("缩放模式")
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
             color: Theme.textMain
@@ -31,8 +31,8 @@ ColumnLayout {
         }
 
         StyledComboBox {
-            Layout.preferredWidth: 132
-            model: ["保持原始尺寸", "指定宽高", "等比框内适应", "限制长边", "按百分比"]
+            Layout.preferredWidth: 146
+            model: [qsTr("保持原始尺寸"), qsTr("指定宽高"), qsTr("等比框内适应"), qsTr("限制长边"), qsTr("按百分比")]
             currentIndex: conversionSettings.resizeMode
             onActivated: function(idx) {
                 conversionSettings.resizeMode = idx
@@ -51,7 +51,7 @@ ColumnLayout {
             spacing: 2
 
             Text {
-                text: conversionSettings.resizeMode === 3 ? "长边 (px)" : "宽度 (px)"
+                text: conversionSettings.resizeMode === 3 ? qsTr("长边 (px)") : qsTr("宽度 (px)")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
                 color: Theme.textMuted
@@ -74,7 +74,7 @@ ColumnLayout {
             visible: conversionSettings.resizeMode !== 3
 
             Text {
-                text: "高度 (px)"
+                text: qsTr("高度 (px)")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
                 color: Theme.textMuted
@@ -95,7 +95,7 @@ ColumnLayout {
     // 百分比滑块
     StyledSlider {
         visible: conversionSettings.resizeMode === 4
-        label: "缩放比例"
+        label: qsTr("缩放比例")
         valueSuffix: "%"
         from: 10
         to: 400
@@ -108,7 +108,7 @@ ColumnLayout {
 
     StyledSwitch {
         visible: conversionSettings.resizeMode === 1
-        label: "锁定宽高比"
+        label: qsTr("锁定宽高比")
         checked: conversionSettings.keepAspectRatio
         onToggled: function(state) {
             conversionSettings.keepAspectRatio = state
@@ -118,10 +118,10 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 10
-        visible: conversionSettings.proMode && conversionSettings.resizeMode !== 0
+        visible: conversionSettings.resizeMode !== 0
 
         Text {
-            text: "重采样算法"
+            text: qsTr("重采样算法")
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
             color: Theme.textMain
@@ -129,8 +129,17 @@ ColumnLayout {
         }
 
         StyledComboBox {
-            Layout.preferredWidth: 132
-            model: ["Lanczos3", "双三次 (Bicubic)", "双线性 (Bilinear)", "最近邻 (Nearest)"]
+            Layout.preferredWidth: 146
+            model: [
+                "Lanczos3",
+                qsTr("双三次 (Bicubic)"),
+                qsTr("双线性 (Bilinear)"),
+                qsTr("最近邻 (Nearest)"),
+                "Lanczos2",
+                "Mitchell-Netravali",
+                qsTr("区域平均 (Area)"),
+                "Spline36"
+            ]
             currentIndex: conversionSettings.resampleFilter
             onActivated: function(idx) {
                 conversionSettings.resampleFilter = idx

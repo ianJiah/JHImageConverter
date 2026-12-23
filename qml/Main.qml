@@ -13,7 +13,7 @@ ApplicationWindow {
     height: 700
     minimumWidth: 880
     minimumHeight: 580
-    title: "JHImageConverter - 批量图片转换器"
+    title: qsTr("JHImageConverter - 批量图片转换器")
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
 
@@ -97,23 +97,26 @@ ApplicationWindow {
     // 图片多选对话框
     FileDialog {
         id: fileDialog
-        title: "选择要转换的图片"
+        title: qsTr("选择要转换的图片")
         fileMode: FileDialog.OpenFiles
-        nameFilters: converterController.nameFilters()
+        nameFilters: {
+            languageManager.currentLanguage
+            return converterController.nameFilters()
+        }
         onAccepted: converterController.addUrls(selectedFiles)
     }
 
     // 文件夹选择对话框
     FolderDialog {
         id: folderDialog
-        title: "选择包含图片的文件夹"
+        title: qsTr("选择包含图片的文件夹")
         onAccepted: converterController.addUrls([selectedFolder])
     }
 
     // 自定义输出目录对话框
     FolderDialog {
         id: outputDirDialog
-        title: "选择输出目录"
+        title: qsTr("选择输出目录")
         onAccepted: converterController.setOutputDirFromUrl(selectedFolder)
     }
 

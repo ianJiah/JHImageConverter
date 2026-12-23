@@ -26,7 +26,7 @@ Rectangle {
 
             SegmentedToggle {
                 Layout.fillWidth: true
-                options: ["精简模式", "专业模式"]
+                options: [qsTr("精简模式"), qsTr("专业模式")]
                 currentIndex: conversionSettings.proMode ? 1 : 0
                 onIndexChangedByUser: function(idx) {
                     conversionSettings.proMode = (idx === 1)
@@ -34,7 +34,7 @@ Rectangle {
             }
 
             StyledButton {
-                text: "重置"
+                text: qsTr("重置")
                 variant: "ghost"
                 implicitHeight: 34
                 fontSize: Theme.fontCaption
@@ -86,6 +86,14 @@ Rectangle {
                     opacity: conversionSettings.proMode ? 1.0 : 0.0
                     Behavior on opacity { NumberAnimation { duration: 180 } }
                 }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: Theme.borderSubtle
+                }
+
+                TransformSection {}
 
                 Rectangle {
                     Layout.fillWidth: true

@@ -179,7 +179,7 @@ Rectangle {
 
             ToolTip.visible: locateMouse.containsMouse
             ToolTip.delay: 300
-            ToolTip.text: (root.statusCode === 3 && root.outputPath.length > 0) ? "在文件夹中定位输出文件" : "在文件夹中定位源文件"
+            ToolTip.text: (root.statusCode === 3 && root.outputPath.length > 0) ? qsTr("在文件夹中定位输出文件") : qsTr("在文件夹中定位源文件")
 
             MouseArea {
                 id: locateMouse

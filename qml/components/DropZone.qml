@@ -91,7 +91,7 @@ Item {
 
         Text {
             Layout.alignment: Qt.AlignHCenter
-            text: root.isDragOver ? "松开鼠标即可添加图片" : "拖拽图片或文件夹到这里"
+            text: root.isDragOver ? qsTr("松开鼠标即可添加图片") : qsTr("拖拽图片或文件夹到这里")
             font.family: Theme.fontFamily
             font.pixelSize: 13
             font.weight: Font.DemiBold
@@ -100,7 +100,7 @@ Item {
 
         Text {
             Layout.alignment: Qt.AlignHCenter
-            text: "支持 JPG / PNG / WebP / AVIF / HEIC / JXL / TIFF / BMP"
+            text: qsTr("支持 JPG / PNG / WebP / AVIF / HEIC / JXL / TIFF / BMP")
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCaption
             color: Theme.textMuted
@@ -112,13 +112,13 @@ Item {
             spacing: 10
 
             StyledButton {
-                text: "选择图片"
+                text: qsTr("选择图片")
                 variant: "secondary"
                 onClicked: root.selectFilesRequested()
             }
 
             StyledButton {
-                text: "选择文件夹"
+                text: qsTr("选择文件夹")
                 variant: "secondary"
                 onClicked: root.selectFolderRequested()
             }

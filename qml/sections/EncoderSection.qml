@@ -14,7 +14,7 @@ ColumnLayout {
     Layout.fillWidth: true
 
     Text {
-        text: "编码参数"
+        text: qsTr("编码参数")
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSection
         font.weight: Font.DemiBold
@@ -22,7 +22,7 @@ ColumnLayout {
     }
 
     StyledSlider {
-        label: "图像质量"
+        label: qsTr("图像质量")
         valueSuffix: "%"
         from: 1
         to: 100
@@ -33,15 +33,15 @@ ColumnLayout {
         }
         ToolTip.visible: !root.caps.quality && qualityHover.hovered
         ToolTip.delay: 250
-        ToolTip.text: root.fmtName + " 为无损格式，无需调整有损质量"
+        ToolTip.text: qsTr("%1 为无损格式，无需调整有损质量").arg(root.fmtName)
         HoverHandler { id: qualityHover }
     }
 
     StyledSwitch {
-        label: "无损压缩"
+        label: qsTr("无损压缩")
         description: root.caps.alwaysLossless
-            ? (root.fmtName + " 固定为无损格式")
-            : (root.caps.lossless ? "尽可能保留全部像素细节" : (root.fmtName + " 仅支持有损压缩"))
+            ? qsTr("%1 固定为无损格式").arg(root.fmtName)
+            : (root.caps.lossless ? qsTr("尽可能保留全部像素细节") : qsTr("%1 仅支持有损压缩").arg(root.fmtName))
         checked: root.caps.alwaysLossless ? true : (root.caps.lossless && conversionSettings.lossless)
         controlEnabled: root.caps.lossless && !root.caps.alwaysLossless
         onToggled: function(state) {
@@ -58,7 +58,7 @@ ColumnLayout {
         Behavior on opacity { NumberAnimation { duration: 180 } }
 
         StyledSlider {
-            label: "编码速度档位"
+            label: qsTr("编码速度档位")
             valueSuffix: ""
             from: 0
             to: 9
@@ -69,7 +69,7 @@ ColumnLayout {
             }
             ToolTip.visible: !root.caps.encoderSpeed && speedHover.hovered
             ToolTip.delay: 250
-            ToolTip.text: root.fmtName + " 当前不使用速度档位"
+            ToolTip.text: qsTr("%1 当前不使用速度档位").arg(root.fmtName)
             HoverHandler { id: speedHover }
         }
 
@@ -79,7 +79,7 @@ ColumnLayout {
             opacity: root.caps.chroma ? 1.0 : 0.5
 
             Text {
-                text: "色度抽样"
+                text: qsTr("色度抽样")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
                 color: Theme.textMain
@@ -98,7 +98,7 @@ ColumnLayout {
 
             ToolTip.visible: !root.caps.chroma && chromaHover.hovered
             ToolTip.delay: 250
-            ToolTip.text: "仅 JPG / AVIF / HEIC 支持色度抽样"
+            ToolTip.text: qsTr("仅 JPG / AVIF / HEIC 支持色度抽样")
             HoverHandler { id: chromaHover }
         }
 
@@ -108,7 +108,7 @@ ColumnLayout {
             opacity: root.caps.bitDepthSelectable ? 1.0 : 0.5
 
             Text {
-                text: "输出位深"
+                text: qsTr("输出位深")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
                 color: Theme.textMain
@@ -129,12 +129,12 @@ ColumnLayout {
 
             ToolTip.visible: !root.caps.bitDepthSelectable && depthHover.hovered
             ToolTip.delay: 250
-            ToolTip.text: "当前仅 AVIF 支持手动选择 10/12-bit 输出位深"
+            ToolTip.text: qsTr("当前仅 AVIF 支持手动选择 10/12-bit 输出位深")
             HoverHandler { id: depthHover }
         }
 
         StyledSlider {
-            label: "Alpha 通道质量"
+            label: qsTr("Alpha 通道质量")
             valueSuffix: "%"
             from: 1
             to: 100
@@ -145,15 +145,15 @@ ColumnLayout {
             }
             ToolTip.visible: !root.caps.alphaQuality && alphaHover.hovered
             ToolTip.delay: 250
-            ToolTip.text: "仅 WebP / AVIF 支持独立 Alpha 质量"
+            ToolTip.text: qsTr("仅 WebP / AVIF 支持独立 Alpha 质量")
             HoverHandler { id: alphaHover }
         }
 
         StyledSwitch {
-            label: "渐进式编码"
+            label: qsTr("渐进式编码")
             description: root.caps.progressive
-                ? "适用于网页渐进加载场景"
-                : (root.fmtName + " 当前不支持渐进式编码")
+                ? qsTr("适用于网页渐进加载场景")
+                : qsTr("%1 当前不支持渐进式编码").arg(root.fmtName)
             checked: root.caps.progressive && conversionSettings.progressive
             controlEnabled: root.caps.progressive
             onToggled: function(state) {

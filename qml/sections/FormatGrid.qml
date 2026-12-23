@@ -22,7 +22,7 @@ ColumnLayout {
     ]
 
     Text {
-        text: "输出格式"
+        text: qsTr("输出格式")
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSection
         font.weight: Font.DemiBold
@@ -92,7 +92,7 @@ ColumnLayout {
 
                 ToolTip.visible: !isSupported && cellHover.hovered
                 ToolTip.delay: 250
-                ToolTip.text: "当前版本暂不支持导出 " + modelData.name
+                ToolTip.text: qsTr("当前版本暂不支持导出 %1").arg(modelData.name)
 
                 MouseArea {
                     anchors.fill: parent
@@ -102,7 +102,7 @@ ColumnLayout {
                             conversionSettings.targetFormat = modelData.code
                         } else {
                             converterController.notifyMessage(
-                                "当前版本暂不支持导出 " + modelData.name + " 格式。"
+                                qsTr("当前版本暂不支持导出 %1 格式。").arg(modelData.name)
                             )
                         }
                     }

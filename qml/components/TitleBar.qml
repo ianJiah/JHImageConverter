@@ -77,7 +77,7 @@ Rectangle {
         }
 
         Text {
-            text: "批量图片转换器"
+            text: qsTr("批量图片转换器")
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCaption
             color: Theme.textMuted
@@ -85,6 +85,31 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
+        }
+
+        // 多语言切换下拉框（简体中文 / 繁體中文 / English / 日本語）
+        StyledComboBox {
+            id: langCombo
+            Layout.preferredWidth: 100
+            implicitHeight: 28
+            font.pixelSize: Theme.fontCaption
+            model: languageManager.availableLanguages
+            textRole: "label"
+            currentIndex: {
+                var langs = languageManager.availableLanguages
+                for (var i = 0; i < langs.length; ++i) {
+                    if (langs[i].code === languageManager.currentLanguage) {
+                        return i
+                    }
+                }
+                return 0
+            }
+            onActivated: function(idx) {
+                var langs = languageManager.availableLanguages
+                if (idx >= 0 && idx < langs.length) {
+                    languageManager.setLanguage(langs[idx].code)
+                }
+            }
         }
 
         // 最小化按钮

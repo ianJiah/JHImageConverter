@@ -12,7 +12,7 @@ ColumnLayout {
     Layout.fillWidth: true
 
     StyledSwitch {
-        label: "输出到源文件目录"
+        label: qsTr("输出到源文件目录")
         checked: conversionSettings.outputToSourceDir
         onToggled: function(state) {
             conversionSettings.outputToSourceDir = state
@@ -36,7 +36,7 @@ ColumnLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 10
                 anchors.rightMargin: 10
-                text: conversionSettings.outputDir.length > 0 ? conversionSettings.outputDir : "请选择输出目录…"
+                text: conversionSettings.outputDir.length > 0 ? conversionSettings.outputDir : qsTr("请选择输出目录…")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
                 color: conversionSettings.outputDir.length > 0 ? Theme.textMain : Theme.textMuted
@@ -46,7 +46,7 @@ ColumnLayout {
         }
 
         StyledButton {
-            text: "浏览"
+            text: qsTr("浏览")
             variant: "secondary"
             onClicked: root.selectOutputDirRequested()
         }
@@ -54,8 +54,8 @@ ColumnLayout {
 
     StyledSwitch {
         visible: !conversionSettings.outputToSourceDir
-        label: "保留原目录结构"
-        description: "按导入文件夹的相对子路径创建输出目录"
+        label: qsTr("保留原目录结构")
+        description: qsTr("按导入文件夹的相对子路径创建输出目录")
         checked: conversionSettings.preserveFolderStructure
         onToggled: function(state) {
             conversionSettings.preserveFolderStructure = state
@@ -68,7 +68,7 @@ ColumnLayout {
         visible: conversionSettings.proMode
 
         Text {
-            text: "重名处理"
+            text: qsTr("重名处理")
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontBody
             color: Theme.textMain
@@ -76,8 +76,8 @@ ColumnLayout {
         }
 
         StyledComboBox {
-            Layout.preferredWidth: 120
-            model: ["自动重命名", "覆盖原文件", "跳过"]
+            Layout.preferredWidth: 132
+            model: [qsTr("自动重命名"), qsTr("覆盖原文件"), qsTr("跳过")]
             currentIndex: conversionSettings.conflictPolicy
             onActivated: function(idx) {
                 conversionSettings.conflictPolicy = idx
@@ -95,7 +95,7 @@ ColumnLayout {
             Layout.fillWidth: true
 
             Text {
-                text: "转换进度"
+                text: qsTr("转换进度")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
                 color: Theme.textSecondary
@@ -164,7 +164,7 @@ ColumnLayout {
         }
 
         StyledButton {
-            text: "打开目录"
+            text: qsTr("打开目录")
             variant: "secondary"
             implicitHeight: 28
             fontSize: Theme.fontCaption
@@ -179,12 +179,12 @@ ColumnLayout {
         variant: "primary"
         fontSize: 14
         text: converterController.isCancelling
-            ? "正在取消…"
+            ? qsTr("正在取消…")
             : (converterController.isRunning
-                ? "停止转换"
+                ? qsTr("停止转换")
                 : (taskModel.pendingCount > 0
-                    ? "开始转换（" + taskModel.pendingCount + " 项）"
-                    : "开始转换"))
+                    ? qsTr("开始转换（%1 项）").arg(taskModel.pendingCount)
+                    : qsTr("开始转换")))
         enabled: !converterController.isCancelling && (taskModel.count > 0 || converterController.isRunning)
         onClicked: {
             if (converterController.isRunning) {

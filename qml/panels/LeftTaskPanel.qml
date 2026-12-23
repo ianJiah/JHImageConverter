@@ -33,7 +33,7 @@ Rectangle {
             spacing: 8
 
             Text {
-                text: "转换队列"
+                text: qsTr("转换队列")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSection
                 font.weight: Font.DemiBold
@@ -49,7 +49,7 @@ Rectangle {
                 Text {
                     id: countText
                     anchors.centerIn: parent
-                    text: taskModel.count + " 项"
+                    text: qsTr("%1 项").arg(taskModel.count)
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontCaption
                     font.weight: Font.DemiBold
@@ -59,7 +59,7 @@ Rectangle {
 
             Text {
                 visible: converterController.isScanning
-                text: "正在扫描…"
+                text: qsTr("正在扫描…")
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
                 color: Theme.primary
@@ -71,7 +71,7 @@ Rectangle {
 
             StyledButton {
                 visible: taskModel.failedCount > 0 && !converterController.isRunning
-                text: "重试失败"
+                text: qsTr("重试失败")
                 variant: "secondary"
                 implicitHeight: 26
                 fontSize: Theme.fontCaption
@@ -84,7 +84,7 @@ Rectangle {
 
             StyledButton {
                 visible: taskModel.count > 0 && taskModel.pendingCount < taskModel.count && !converterController.isRunning
-                text: "重置队列"
+                text: qsTr("重置队列")
                 variant: "ghost"
                 implicitHeight: 26
                 fontSize: Theme.fontCaption
@@ -93,7 +93,7 @@ Rectangle {
 
             StyledButton {
                 visible: taskModel.completedCount > 0
-                text: "清理已完成"
+                text: qsTr("清理已完成")
                 variant: "ghost"
                 implicitHeight: 26
                 fontSize: Theme.fontCaption
@@ -102,7 +102,7 @@ Rectangle {
 
             StyledButton {
                 visible: taskModel.count > 0
-                text: "清空列表"
+                text: qsTr("清空列表")
                 variant: "danger"
                 implicitHeight: 26
                 fontSize: Theme.fontCaption
@@ -190,7 +190,7 @@ Rectangle {
 
                 Text {
                     Layout.alignment: Qt.AlignHCenter
-                    text: "队列中还没有图片"
+                    text: qsTr("队列中还没有图片")
                     font.family: Theme.fontFamily
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -199,7 +199,7 @@ Rectangle {
 
                 Text {
                     Layout.alignment: Qt.AlignHCenter
-                    text: "拖入文件/文件夹，或点击上方按钮批量导入"
+                    text: qsTr("拖入文件/文件夹，或点击上方按钮批量导入")
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontCaption
                     color: Theme.textMuted
