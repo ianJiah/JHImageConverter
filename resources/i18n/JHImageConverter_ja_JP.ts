@@ -271,8 +271,8 @@
     </message>
     <message>
         <location line="+9" />
-        <source>清理已完成</source>
-        <translation>完了を削除</translation>
+        <source>移除已完成图片</source>
+        <translation>完了画像を削除</translation>
     </message>
     <message>
         <location line="+9" />

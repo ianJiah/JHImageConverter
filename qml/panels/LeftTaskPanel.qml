@@ -93,7 +93,7 @@ Rectangle {
 
             StyledButton {
                 visible: taskModel.completedCount > 0
-                text: qsTr("清理已完成")
+                text: qsTr("移除已完成图片")
                 variant: "ghost"
                 implicitHeight: 26
                 fontSize: Theme.fontCaption
